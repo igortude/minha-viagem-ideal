@@ -169,12 +169,20 @@ def _bus_rows(
     ):
         if not trips:
             continue
-        url = clickbus.booking_url(
-            ctx.origin,
-            ctx.destination,
-            ctx.depart.isoformat(),
-            ctx.ret.isoformat() if ctx.ret else None,
-        )
+        if direction == "out":
+            url = clickbus.booking_url(
+                ctx.origin,
+                ctx.destination,
+                ctx.depart.isoformat(),
+                ctx.ret.isoformat() if ctx.ret else None,
+            )
+        else:
+            # trecho de volta: o site precisa abrir no sentido inverso
+            url = clickbus.booking_url(
+                ctx.destination,
+                ctx.origin,
+                day.isoformat(),
+            )
         for trip in _pick_trips(trips, MAX_BUS_PER_DIRECTION):
             carrier = trip["company"]
             out_leg = _leg("bus", carrier, origin, destination, trip)

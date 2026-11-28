@@ -564,17 +564,19 @@ function renderResults() {
   const hasEstimate = state.rows.some((row) => row.is_estimate);
   const priceLabel = hasEstimate
     ? "Menor total encontrado (inclui simulações)"
-    : result.combos?.length
+    : query.ret
       ? "Menor total ida e volta para a família"
-      : "Menor total para a família";
+      : "Menor total só de ida para a família";
 
   $("#summary-title").textContent = `${query.origin_label} → ${query.destination_label}`;
   const trip = query.ret
     ? `${dateLabel(query.depart)} a ${dateLabel(query.ret)}`
     : `${dateLabel(query.depart)} · somente ida`;
-  const cheapest = summary.cheapest ?? Math.min(...state.rows.map((r) => r.total_family));
+  const cheapest = summary.cheapest ?? (state.rows.length ? Math.min(...state.rows.map((r) => r.total_family)) : null);
   $("#summary-sub").innerHTML = `${trip} · ${paxLabel(query)}<br>
-    ${priceLabel}: <strong class="price-hero">${brl2.format(cheapest)}</strong>`;
+    ${cheapest != null
+      ? `${priceLabel}: <strong class="price-hero">${brl2.format(cheapest)}</strong>`
+      : "Nenhuma empresa retornou preço para esta data."}`;
 
   renderResultSources();
   renderBestOptions();
@@ -630,6 +632,7 @@ function renderBestOptions() {
     return;
   }
   box.hidden = false;
+  const isRound = Boolean(state.result.query?.ret);
   box.innerHTML = combos
     .map((combo) => {
       const isBus = combo.mode === "bus";
@@ -639,7 +642,7 @@ function renderBestOptions() {
           ? `${combo.out.company} (ida) + ${combo.ret.company} (volta)`
           : isBus && combo.out
             ? `${combo.out.company} · só ida`
-            : `${combo.out?.company || ""} · ida e volta`;
+            : `${combo.out?.company || ""} · ${isRound ? "ida e volta" : "só ida"}`;
       const cta = isBus ? "Abrir ClickBus" : `Abrir ${combo.provider || "Google Voos"}`;
       const link = combo.out?.booking_url || "#";
       return `<article class="best-option ${isBus ? "bus" : "air"}">
