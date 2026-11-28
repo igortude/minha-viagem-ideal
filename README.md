@@ -30,20 +30,24 @@ Tudo no painel é escolhido por você — nada vem fixo no código:
 
 As escolhas ficam salvas em `data/settings.json`, valem para as outras abas e alimentam os links abaixo.
 
-### Buscar em todos os sites
+### Buscar em todas as empresas
 
-Cada cartão abre o site já com **origem, destino, datas e passageiros** preenchidos — voos no Google Flights, Kayak, Skyscanner e Decolar; ônibus na ClickBus e na Buser; hospedagem no Trivago, Booking.com e Airbnb. O botão **Abrir os principais ↗** dispara as quatro buscas mais usadas de uma vez (o navegador pode pedir para liberar pop-ups).
+Um clique em **🔎 Buscar em todas as empresas** faz o próprio app consultar as fontes e escrever o resultado na tabela: empresa, horário, duração, preço por pessoa e total da família. Nada de abrir site por site para comparar.
 
-Os comparadores (Kayak, Skyscanner, Decolar, Trivago) bloqueiam leitura automática dos preços por robôs, então o app não raspa os valores deles: ele monta a busca certa e deixa você anotar o total encontrado. Anote no painel os **valores da família inteira**, com taxas e extras: se o preço for único para ida e volta, preencha somente o primeiro campo. O app soma os valores em reais, ordena do menor ao maior e guarda a lista no navegador, por rota. As anotações não são atualizadas automaticamente.
+- **Ônibus:** preços, horários e viações reais da **ClickBus** (ida e volta consultadas separadamente, como o site vende).
+- **Voos:** itinerários reais do **Google Voos**, com companhia, horários, paradas e tarifa.
+- O botão **Abrir ↗** de cada linha leva ao site da empresa já com **rota, datas e passageiros** preenchidos. O site só abre na hora de comprar.
+
+O painel **Anotar um preço de outro site** continua disponível para valores que você viu por telefone ou em sites fora da busca automática. Anote os **valores da família inteira**, com taxas e extras: se o preço for único para ida e volta, preencha somente o primeiro campo. O app soma, ordena do menor ao maior e guarda a lista no navegador, por rota. As anotações não são atualizadas automaticamente.
 
 ## O que mais ele faz
 
-- **Compara simulações e, quando disponíveis, resultados da integração aérea**, com ordenação por preço, duração ou paradas. Horários e itinerários simulados não são opções à venda.
+- **Compara empresas reais numa tabela só**, com ordenação por preço, duração, paradas e filtros por transporte, fonte e horário.
 - **Mostra o total da família** com premissas explicitadas para as simulações.
 - **Flexibilidade de datas**: mostra a variação de preço de −3 a +3 dias e deixa você trocar a data com um clique.
 - **Histórico da rota**: cada busca é salva; o app desenha a tendência de preço daquela rota.
 - **Alertas locais**: salve uma busca com preço-alvo e clique em “Verificar agora” quando quiser (não envia e-mail, é um lembrete seu).
-- **Link de conferência em cada oferta**, levando para o site da companhia/busca para você fechar no preço final.
+- **Link de compra em cada linha**, levando para o site da companhia com rota, datas e passageiros já escolhidos.
 - **Filme do app**: um tour curto de 5 segundos abre na primeira visita (dá para pular ou ativar o som) e fica disponível no botão **▶ Tour** da barra do topo. Os vídeos também aparecem, em loop discreto, enquanto as buscas e o roteiro são montados.
 
 ---
@@ -79,35 +83,33 @@ O chat aceita texto digitado, áudio gravado no microfone ou arquivo de áudio. 
 Sem nenhuma IA configurada, o formulário e o roteiro continuam funcionando; só o chat e o texto narrativo ficam limitados.
 
 
-## Preços reais de voo (recomendado)
+## De onde vêm os preços
 
-Por padrão o app **estima** os preços de voo. Para ver **valores reais da Amadeus**:
+| Transporte | Fonte | O que vem dela |
+| --- | --- | --- |
+| Ônibus | ClickBus (API pública do site) | viação, horário, duração, poltrona, preço por pessoa |
+| Voos | Google Voos (página pública de resultados) | companhia, horários, paradas, tarifa por pessoa |
 
-1. Crie uma conta gratuita em <https://developers.amadeus.com/register>.
+As duas fontes são consultadas em paralelo e o resultado é normalizado para a mesma tabela. Ônibus é vendido por trecho, então o app lista ida e volta separadas e mostra no topo o **menor total família** combinando a ida mais barata com a volta mais barata.
+
+O Google Voos pode não devolver itinerários em datas muito distantes ou quando muda o layout da página; nesse caso o app avisa, mantém os ônibus e completa os voos com uma **estimativa por distância**, sempre marcada como *simulação*. O cache é de 5 minutos — clicar de novo em Buscar traz preços novos.
+
+### Amadeus (opcional)
+
+Se você tiver uma conta gratuita na Amadeus, dá para somar as tarifas oficiais dela à busca:
+
+1. Crie uma conta em <https://developers.amadeus.com/register>.
 2. Em **My Workspace → Create New App**, copie o `API Key` e o `API Secret`.
-3. Copie o arquivo de exemplo e preencha:
+3. Cole as duas chaves em **⚙ Configurações** e salve (ou use `AMADEUS_CLIENT_ID` / `AMADEUS_CLIENT_SECRET` no `.env`).
+4. Reinicie o app.
 
-```bash
-cp .env.example .env
-```
-
-```env
-AMADEUS_CLIENT_ID=sua_chave
-AMADEUS_CLIENT_SECRET=seu_segredo
-```
-
-4. Reinicie o app. O selo no topo muda para **“Amadeus configurada”**. O selo não confirma que há passagens disponíveis nem que o catálogo cobre todas as companhias.
-
-> O plano gratuito da Amadeus tem cota mensal e um catálogo reduzido de rotas no ambiente de testes. Se a consulta não retornar ofertas, o app avisa e volta para a estimativa — nunca quebra.
+> O plano gratuito tem cota mensal e catálogo reduzido no ambiente de testes. Se a Amadeus não responder, a busca continua com Google Voos e ClickBus.
 
 ---
 
-## Por que ônibus é estimativa
+## Por que às vezes aparece “simulação”
 
-O app não tem integração de preços rodoviários. Em vez de extrair preços automaticamente dos sites, ele:
-
-1. estima o valor por distância, antecedência e classe (convencional / executivo / leito);
-2. leva você direto para a **ClickBus** e o **Rome2Rio** com a rota já montada, para conferir o preço real.
+Quando nenhuma fonte real responde para aquela rota/data, o app ainda mostra uma referência por distância, antecedência e classe (convencional / executivo / leito). A linha vem marcada como **simulação** e não deve ser usada para fechar compra — serve para você saber se o preço real está caro ou barato.
 
 ---
 
@@ -128,6 +130,9 @@ minha-viagem-ideal/
 │   ├── data.py          # cidades, aeroportos e coordenadas
 │   ├── pricing.py       # regras de família, distância e tempo
 │   ├── providers.py     # motor de estimativa + cliente Amadeus
+│   ├── clickbus.py      # preços reais de ônibus (ClickBus)
+│   ├── airfares.py      # preços reais de voos (Google Voos)
+│   ├── aggregator.py    # junta as fontes numa tabela só
 │   ├── storage.py       # SQLite: histórico, alertas e cache
 │   ├── service.py       # orquestra busca, validação e flexibilidade
 │   ├── places.py        # pontos turísticos e restaurantes (OSM/Overpass)
@@ -145,7 +150,7 @@ minha-viagem-ideal/
 
 ## Limites (para não te surpreender)
 
-- **Estimativa não é cotação.** Os valores de ônibus e os de voo sem chave são referências por distância/antecedência — servem para planejar, não para fechar compra.
+- **Preço real muda a cada minuto.** As linhas marcadas como *simulação* são referência por distância/antecedência — servem para planejar, não para fechar compra.
 - Preço real muda a cada minuto; o app guarda o que cada busca retornou, não faz monitoramento em segundo plano.
 - O app escuta só em `127.0.0.1` — não fica exposto na rede. Para acessar de outro computador, defina uma senha: `APP_PASSWORD=suasenha ./iniciar.sh` (o servidor passa a exigir login).
 - Nenhuma fonte usada no roteiro tem cobertura total: em cidades pequenas podem faltar pontos turísticos ou restaurantes.
