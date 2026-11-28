@@ -154,6 +154,9 @@ def _air_rows(
         ctx.destination.get("air") or "",
         ctx.depart.isoformat(),
         ctx.ret.isoformat() if ctx.ret else None,
+        adults=ctx.adults,
+        children=ctx.children,
+        infants=ctx.infants,
     )
     for item in air_items[:MAX_AIR]:
         out_leg = _leg("air", item.get("company") or "Voo", ctx.origin, ctx.destination, item)

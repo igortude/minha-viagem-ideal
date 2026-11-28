@@ -679,7 +679,8 @@ function matchesPeriod(isoString, period) {
 function sortOffers(offers) {
   const score = (o) => o.total_family * (1 + (o.out.stops || 0) * 0.12) + (o.out.duration_min || 0) * 0.45;
   const sorters = {
-    best: (a, b) => score(a) - score(b),
+    // trechos de volta (só a volta) ficam abaixo das opções completas
+    best: (a, b) => (a.direction === "ret" ? 1 : 0) - (b.direction === "ret" ? 1 : 0) || score(a) - score(b),
     cheapest: (a, b) => a.total_family - b.total_family,
     fastest: (a, b) => (a.out.duration_min || 0) + (a.ret?.duration_min || 0) - ((b.out.duration_min || 0) + (b.ret?.duration_min || 0)),
     direct: (a, b) => (a.out.stops || 0) - (b.out.stops || 0) || a.total_family - b.total_family,
@@ -762,6 +763,8 @@ function renderOffers() {
   }
 
   const cheapest = Math.min(...rows.map((o) => o.total_family));
+  const cheapestOut = Math.min(...rows.filter((o) => o.direction === "out").map((o) => o.total_family));
+  const cheapestRet = Math.min(...rows.filter((o) => o.direction === "ret").map((o) => o.total_family));
   const paxCount = state.result.query.pax;
 
   wrap.innerHTML = `<div class="compare-table" role="table" aria-label="Empresas, horários e preços">
@@ -776,6 +779,11 @@ function renderOffers() {
     ${rows
       .map((o) => {
         const isBest = o.total_family === cheapest;
+        const isBestLeg =
+          (o.direction === "out" && o.total_family === cheapestOut) ||
+          (o.direction === "ret" && o.total_family === cheapestRet);
+        const bestTag =
+          o.direction === "out" ? "menor ida" : o.direction === "ret" ? "menor volta" : "menor preço";
         const days = dayShift(o.out.depart_at, o.out.arrive_at);
         const stops = stopsLabel(o.out.stops || 0);
         const logo = o.logo
@@ -790,7 +798,7 @@ function renderOffers() {
                 <span class="dot ${o.live ? "live" : "off"}" aria-hidden="true"></span>
                 ${esc(o.source)}${o.service && o.service !== "voo" ? ` · ${esc(o.service)}` : ""}
                 <span class="tag direction ${o.direction}">${DIRECTION_LABELS[o.direction] || "Ida e volta"}</span>
-                ${isBest ? `<span class="tag best">menor preço</span>` : ""}
+                ${isBest || isBestLeg ? `<span class="tag best">${bestTag}</span>` : ""}
                 ${o.is_estimate ? `<span class="tag estimate">simulação</span>` : ""}
               </small>
             </div>

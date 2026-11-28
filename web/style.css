@@ -2506,7 +2506,11 @@ dialog .dialog-body { max-height: inherit; overflow: auto; overscroll-behavior: 
 }
 .cmp-logo img { width: 100%; height: 100%; object-fit: contain; }
 .cmp-company-text { display: flex; flex-direction: column; min-width: 0; }
-.cmp-company-text strong { font-size: 13.5px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmp-company-text strong {
+  font-size: 13.5px; line-height: 1.25;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden;
+}
 .cmp-company-text small { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
 .cmp-company-text .tag { padding: 1px 6px; font-size: 9.5px; }
 

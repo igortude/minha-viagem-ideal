@@ -7,6 +7,7 @@ e normalizamos. Nada de navegador: uma requisição HTTP comum basta.
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 import time
@@ -167,7 +168,80 @@ def search_leg(origin: str, destination: str, day: str, ret: str | None = None) 
     return [dict(item) for item in items]
 
 
-def booking_url(origin: str, destination: str, day: str, ret: str | None) -> str:
+# --------------------------------------------------------------------------- #
+# link de compra: o Google Voos aceita rota, datas e passageiros num parâmetro
+# `tfs` (base64 de um protobuf). Sem ele o site sempre abre com 1 passageiro.
+# --------------------------------------------------------------------------- #
+def _varint(value: int) -> bytes:
+    value &= (1 << 64) - 1
+    out = bytearray()
+    while True:
+        piece = value & 0x7F
+        value >>= 7
+        if value:
+            out.append(piece | 0x80)
+        else:
+            out.append(piece)
+            return bytes(out)
+
+
+def _tag(field: int, wire: int) -> bytes:
+    return _varint((field << 3) | wire)
+
+
+def _vi(field: int, value: int) -> bytes:
+    return _tag(field, 0) + _varint(value)
+
+
+def _ld(field: int, payload: bytes) -> bytes:
+    return _tag(field, 2) + _varint(len(payload)) + payload
+
+
+def _airport(code: str) -> bytes:
+    return _vi(1, 1) + _ld(2, code.upper().encode())
+
+
+def _tfs(
+    origin: str,
+    destination: str,
+    day: str,
+    ret: str | None,
+    adults: int,
+    children: int,
+    infants: int,
+) -> str | None:
+    codes = (origin or "", destination or "")
+    if not all(len(code) == 3 and code.isalpha() for code in codes):
+        return None
+    pax = [1] * max(1, adults) + [2] * max(0, children) + [3] * max(0, infants)
+    if len(pax) > 9:
+        pax = pax[:9]
+    payload = _vi(1, 28) + _vi(2, 2)
+    payload += _ld(3, _ld(2, day.encode()) + _ld(13, _airport(origin)) + _ld(14, _airport(destination)))
+    if ret:
+        payload += _ld(3, _ld(2, ret.encode()) + _ld(13, _airport(destination)) + _ld(14, _airport(origin)))
+    for pax_type in pax:
+        payload += _vi(8, pax_type)
+    payload += _vi(9, 1) + _vi(14, 1) + _ld(16, _vi(1, (1 << 64) - 1))
+    payload += _vi(19, 1 if ret else 2)  # 1 = ida e volta, 2 = só ida
+    return base64.urlsafe_b64encode(payload).decode().rstrip("=")
+
+
+def booking_url(
+    origin: str,
+    destination: str,
+    day: str,
+    ret: str | None,
+    adults: int = 1,
+    children: int = 0,
+    infants: int = 0,
+) -> str:
+    tfs = _tfs(origin, destination, day, ret, adults, children, infants)
+    if tfs:
+        return (
+            f"{BASE}/search?tfs={urllib.parse.quote(tfs)}"
+            f"&tfu=EgYIABAAGAA&hl=pt-BR&curr=BRL"
+        )
     query = urllib.parse.quote(_query(origin, destination, day, ret))
     return f"{BASE}?hl=pt-BR&curr=BRL&q={query}"
 
