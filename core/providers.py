@@ -265,8 +265,17 @@ class AmadeusProvider:
     """
 
     def __init__(self) -> None:
-        self.client_id = os.environ.get("AMADEUS_CLIENT_ID", "").strip()
-        self.client_secret = os.environ.get("AMADEUS_CLIENT_SECRET", "").strip()
+        from . import settings as settings_store
+
+        saved = settings_store.load()
+        self.client_id = (
+            saved.get("amadeus_client_id", "").strip()
+            or os.environ.get("AMADEUS_CLIENT_ID", "").strip()
+        )
+        self.client_secret = (
+            saved.get("amadeus_client_secret", "").strip()
+            or os.environ.get("AMADEUS_CLIENT_SECRET", "").strip()
+        )
         self.hosts = []
         configured = os.environ.get("AMADEUS_HOST", "").strip().rstrip("/")
         if configured:

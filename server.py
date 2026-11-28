@@ -346,6 +346,14 @@ class Handler(BaseHTTPRequestHandler):
                 payload = self._body()
                 self._send_json(service.run_search(payload))
                 return
+            if path == "/api/compare":
+                payload = self._body()
+                self._send_json(service.compare_search(payload))
+                return
+            if path == "/api/bus":
+                payload = self._body()
+                self._send_json(service.bus_search(payload))
+                return
             if path == "/api/flex":
                 payload = self._body()
                 window = payload.get("window", 3)

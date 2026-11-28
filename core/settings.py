@@ -34,6 +34,8 @@ DEFAULTS = {
     "openweather_key": "",
     "weather_provider": "open-meteo",  # open-meteo | openweather
     "language": "pt",
+    "amadeus_client_id": "",
+    "amadeus_client_secret": "",
 }
 
 OPENAI_CHAT_MODELS = ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini", "gpt-4.1", "o4-mini"]
@@ -66,7 +68,7 @@ def save(patch: dict) -> dict:
         if key not in patch:
             continue
         value = patch[key]
-        if key in ("openai_api_key", "geoapify_key", "openweather_key"):
+        if key in ("openai_api_key", "geoapify_key", "openweather_key", "amadeus_client_secret"):
             value = (value or "").strip()
             # campo em branco ou mascarado significa "manter a chave atual"
             if not value or "••" in value or value == "***":
@@ -150,6 +152,9 @@ def public(settings: dict | None = None) -> dict:
         "geoapify_key_hint": mask(s.get("geoapify_key", "")),
         "openweather_key_set": bool(s.get("openweather_key")),
         "openweather_key_hint": mask(s.get("openweather_key", "")),
+        "amadeus_client_id": s.get("amadeus_client_id", ""),
+        "amadeus_client_secret_set": bool(s.get("amadeus_client_secret")),
+        "amadeus_client_secret_hint": mask(s.get("amadeus_client_secret", "")),
         "weather_provider": s.get("weather_provider", "open-meteo"),
         "options": {
             "openai_models": OPENAI_CHAT_MODELS,

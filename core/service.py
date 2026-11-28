@@ -5,8 +5,7 @@ from __future__ import annotations
 import time
 from datetime import date, datetime, timedelta
 
-from . import data, pricing, providers, storage
-
+from . import aggregator, data, pricing, providers, storage, clickbus
 CABINS = {
     "ECONOMY": "Econômica",
     "PREMIUM_ECONOMY": "Premium econômica",
@@ -217,6 +216,138 @@ def run_search(payload: dict, persist: bool = True) -> dict:
         "bus": providers._bus_links(ctx),
         "bus_alt": providers._bus_alt_link(ctx),
     }
+    return result
+
+
+def bus_search(payload: dict) -> dict:
+    """Preços reais de ônibus na ClickBus, por sentido, com o menor por empresa."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    ctx, query = build_context({**payload, "modes": ["bus"]})
+    key = "bus|" + _cache_key(query)
+    cached = _CACHE.get(key)
+    if cached and time.time() - cached[0] < _CACHE_TTL:
+        result = dict(cached[1])
+        result["cached"] = True
+        return result
+
+    started = time.time()
+    warnings: list[str] = []
+    legs: dict[str, dict] = {}
+
+    def fetch(origin, destination, day, client=None):
+        client = client or clickbus.ClickBus()
+        return client.search(origin, destination, day)
+
+    tasks = {}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        tasks["out"] = pool.submit(fetch, ctx.origin, ctx.destination, ctx.depart)
+        if ctx.ret:
+            tasks["ret"] = pool.submit(fetch, ctx.destination, ctx.origin, ctx.ret)
+        for leg, future in tasks.items():
+            try:
+                trips = future.result()
+            except clickbus.ClickBusError as exc:
+                warnings.append(f"{'Ida' if leg == 'out' else 'Volta'}: {exc}")
+                trips = []
+            except Exception as exc:  # rede/timeout
+                warnings.append(f"{'Ida' if leg == 'out' else 'Volta'}: falha na consulta ({exc}).")
+                trips = []
+            day = ctx.depart if leg == "out" else ctx.ret
+            origin, destination = (
+                (ctx.origin, ctx.destination) if leg == "out" else (ctx.destination, ctx.origin)
+            )
+            url = clickbus.booking_url(
+                origin,
+                destination,
+                day.isoformat(),
+                ctx.ret.isoformat() if (ctx.ret and leg == "out") else None,
+            )
+            for trip in trips:
+                trip["leg"] = leg
+                trip["booking_url"] = url
+            trips.sort(key=lambda t: (t["price"], t["duration_min"]))
+            legs[leg] = {"date": day.isoformat(), "trips": trips, "booking_url": url}
+
+    def best_by_company(trips: list[dict]) -> dict:
+        best: dict[str, dict] = {}
+        for trip in trips:
+            current = best.get(trip["company"])
+            if not current or trip["price"] < current["price"]:
+                best[trip["company"]] = trip
+        return best
+
+    out_best = best_by_company(legs.get("out", {}).get("trips", []))
+    ret_best = best_by_company(legs.get("ret", {}).get("trips", []))
+    companies = []
+    for name in sorted(set(out_best) | set(ret_best)):
+        out = out_best.get(name)
+        ret = ret_best.get(name)
+        total = round((out["price"] if out else 0) + (ret["price"] if ret else 0), 2)
+        companies.append(
+            {
+                "name": name,
+                "service": (out or ret)["service"],
+                "stops": min((out or ret)["stops"], (ret or out)["stops"]),
+                "out": out,
+                "ret": ret,
+                "total_per_person": total if (out and (ret or not ctx.ret)) else None,
+                "logo": (out or ret).get("logo"),
+            }
+        )
+    companies.sort(key=lambda c: (c["total_per_person"] if c["total_per_person"] is not None else 1e9))
+
+    cheapest_out = legs.get("out", {}).get("trips", [None])[0] if legs.get("out", {}).get("trips") else None
+    cheapest_ret = legs.get("ret", {}).get("trips", [None])[0] if legs.get("ret", {}).get("trips") else None
+    total_per_person = None
+    if cheapest_out and (cheapest_ret or not ctx.ret):
+        total_per_person = round(
+            cheapest_out["price"] + (cheapest_ret["price"] if cheapest_ret else 0), 2
+        )
+    pax = ctx.adults + ctx.children + ctx.infants
+    result = {
+        "query": query,
+        "source": {
+            "name": "ClickBus",
+            "live": True,
+            "ms": int((time.time() - started) * 1000),
+            "updated_at": datetime.now().strftime("%H:%M"),
+            "count": len(legs.get("out", {}).get("trips", []))
+            + len(legs.get("ret", {}).get("trips", [])),
+        },
+        "legs": legs,
+        "companies": companies,
+        "summary": {
+            "cheapest_out": cheapest_out,
+            "cheapest_ret": cheapest_ret,
+            "total_per_person": total_per_person,
+            "total_family": round(total_per_person * pax, 2) if total_per_person else None,
+            "pax": pax,
+        },
+        "notes": [
+            "Valores por pessoa, ida e volta vendidas separadamente pela ClickBus.",
+            "Crianças podem ter tarifa própria no checkout (idade e documento são informados lá).",
+        ],
+        "warnings": warnings,
+        "cached": False,
+    }
+    _CACHE[key] = (time.time(), result)
+    return result
+
+
+def compare_search(payload: dict) -> dict:
+    """Todas as fontes ao mesmo tempo, numa tabela única de empresa + preço."""
+    ctx, query = build_context(payload)
+    key = "cmp|" + _cache_key(query)
+    cached = _CACHE.get(key)
+    if cached and time.time() - cached[0] < 300 and not payload.get("refresh"):
+        result = dict(cached[1])
+        result["cached"] = True
+        return result
+
+    result = aggregator.compare(ctx, query)
+    result["cached"] = False
+    _CACHE[key] = (time.time(), result)
     return result
 
 

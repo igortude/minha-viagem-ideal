@@ -459,7 +459,7 @@ const TripPanel = (() => {
       commit();
     });
 
-    $("#trip-open-all").addEventListener("click", () => {
+    $("#trip-open-all")?.addEventListener("click", () => {
       const keys = ["google", "kayak", "clickbus", "booking"];
       const opened = keys
         .map((key) => document.querySelector(`.trip-site[data-site="${key}"]`))
@@ -468,6 +468,11 @@ const TripPanel = (() => {
       if (opened.some((win) => !win)) {
         toast("O navegador bloqueou algumas abas. Permita pop-ups para abrir todas de uma vez.");
       }
+    });
+
+    $("#trip-search")?.addEventListener("click", () => {
+      if (!trip) return;
+      window.startTripSearch?.(collect());
     });
   }
 
@@ -522,6 +527,9 @@ const TripPanel = (() => {
 
   return {
     init,
+    values() {
+      return trip ? collect() : null;
+    },
     period() {
       return trip?.period || "any";
     },

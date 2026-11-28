@@ -19,6 +19,8 @@ const state = {
   sort: "best",
   filterMode: "all",
   filterCarrier: "all",
+  filterSource: "all",
+  rows: [],
   filterPeriod: "all",
   watches: [],
   history: [],
@@ -257,13 +259,12 @@ async function init() {
 }
 
 function renderSources() {
-  const { air, bus } = state.meta.providers;
   const el = $("#sources");
   el.innerHTML = `
-    <span class="source-pill ${air.live ? "live" : "estimate"}">
-      <span class="dot"></span> Voos: ${air.live ? "Amadeus configurada" : "estimativa"}
+    <span class="source-pill live">
+      <span class="dot"></span> Voos: Google Voos
     </span>
-    <span class="source-pill estimate"><span class="dot"></span> Ônibus: estimativa + links</span>`;
+    <span class="source-pill live"><span class="dot"></span> Ônibus: ClickBus</span>`;
 }
 
 function setupSetupBanner() {
@@ -361,6 +362,51 @@ function refreshStepperLimits() {
 
 let combos = {};
 
+window.startTripSearch = async (values) => {
+  if (!state.meta) return;
+  const trip = values || window.TripPanel?.values?.();
+  if (!trip) {
+    toast("Preencha a viagem no painel acima.");
+    return;
+  }
+  const origin = state.meta.cities.find((c) => c.id === trip.origin);
+  const destination = state.meta.cities.find((c) => c.id === trip.destination);
+  if (!origin || !destination) {
+    toast("Escolha a origem e o destino no painel.");
+    return;
+  }
+  state.origin = origin;
+  state.destination = destination;
+  combos.origin?.set(origin);
+  combos.destination?.set(destination);
+  state.pax = {
+    adults: Number(trip.adults) || 1,
+    children: Number(trip.children) || 0,
+    infants: Number(trip.infants) || 0,
+  };
+  $$(".pax").forEach((row) => ($("output", row).textContent = state.pax[row.dataset.pax]));
+  refreshStepperLimits();
+  $("#depart").value = trip.depart;
+  $("#ret").value = trip.ret || "";
+  applyModes(["air", "bus"]);
+
+  const button = $("#trip-search");
+  const label = button?.innerHTML;
+  if (button) {
+    button.disabled = true;
+    button.innerHTML = `<span class="spinner"></span> Buscando em todas as empresas…`;
+  }
+  try {
+    const data = await doSearch();
+    if (data) $("#results").scrollIntoView({ behavior: "smooth", block: "start" });
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.innerHTML = label;
+    }
+  }
+};
+
 function setupCombos() {
   combos.origin = createCombobox("origin-combo", (city) => (state.origin = city));
   combos.destination = createCombobox("destination-combo", (city) => (state.destination = city));
@@ -448,7 +494,7 @@ async function doSearch(overrides = {}) {
   setLoading(true);
 
   try {
-    const res = await fetch("/api/search", {
+    const res = await fetch("/api/compare", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -460,10 +506,11 @@ async function doSearch(overrides = {}) {
     state.sort = "best";
     state.filterMode = "all";
     state.filterCarrier = "all";
+    state.filterSource = "all";
     const tripPeriod = window.TripPanel?.period?.() || "any";
     state.filterPeriod = tripPeriod === "any" ? "all" : tripPeriod;
     renderResults();
-    loadFlex(payload);
+    $("#flex-card").hidden = true;
     loadHistory();
     return data;
   } catch (err) {
@@ -487,6 +534,24 @@ function setLoading(on) {
 /* ------------------------------------------------------------------ */
 /* resultados                                                          */
 /* ------------------------------------------------------------------ */
+function normalizedRows() {
+  const result = state.result;
+  const raw = result?.rows || result?.offers || [];
+  return raw.map((r) => ({
+    ...r,
+    company: r.company || r.out?.carrier || "—",
+    source: r.source || r.provider || "—",
+    direction: r.direction || "round",
+    live: r.live ?? !r.is_estimate,
+    fare_label: r.fare_label || (result?.query?.ret ? "ida e volta" : "somente ida"),
+    total_family: r.total_family ?? r.price_adult,
+    price_adult: r.price_adult ?? r.total_family,
+    out: r.out || {},
+  }));
+}
+
+const DIRECTION_LABELS = { out: "Ida", ret: "Volta", round: "Ida e volta", oneway: "Somente ida" };
+
 function renderResults() {
   const result = state.result;
   if (!result) return;
@@ -495,19 +560,29 @@ function renderResults() {
   $("#result-content").hidden = false;
 
   const { query, summary } = result;
-  const hasEstimate = result.offers.some((offer) => offer.is_estimate);
-  const priceLabel = hasEstimate ? "Menor valor exibido (inclui simulações)" : "Menor valor retornado pela fonte";
+  state.rows = normalizedRows();
+  const hasEstimate = state.rows.some((row) => row.is_estimate);
+  const priceLabel = hasEstimate
+    ? "Menor total encontrado (inclui simulações)"
+    : result.combos?.length
+      ? "Menor total ida e volta para a família"
+      : "Menor total para a família";
+
   $("#summary-title").textContent = `${query.origin_label} → ${query.destination_label}`;
   const trip = query.ret
     ? `${dateLabel(query.depart)} a ${dateLabel(query.ret)}`
     : `${dateLabel(query.depart)} · somente ida`;
+  const cheapest = summary.cheapest ?? Math.min(...state.rows.map((r) => r.total_family));
   $("#summary-sub").innerHTML = `${trip} · ${paxLabel(query)}<br>
-    ${priceLabel}: <strong class="price-hero">${brl2.format(summary.cheapest)}</strong> para a família${modeCompare(result.offers)}`;
+    ${priceLabel}: <strong class="price-hero">${brl2.format(cheapest)}</strong>`;
+
+  renderResultSources();
+  renderBestOptions();
 
   const warn = $("#warnings");
   if (result.warnings?.length) {
     warn.hidden = false;
-    warn.innerHTML = result.warnings.map((w) => `<div>⚠️ ${w}</div>`).join("");
+    warn.innerHTML = result.warnings.map((w) => `<div>⚠️ ${esc(w)}</div>`).join("");
   } else {
     warn.hidden = true;
   }
@@ -515,30 +590,73 @@ function renderResults() {
   renderFilters();
   renderOffers();
 
-  $("#disclaimer").innerHTML = Object.values(result.pricing_rules).join("<br>") +
-    (hasEstimate ? "<br>Preços, horários e itinerários simulados não são opções à venda." : "") +
-    (summary.live ? "<br>Confirme os valores retornados pela Amadeus no site da companhia antes de comprar." : "");
+  const rules = Object.values(result.pricing_rules || {}).join("<br>");
+  $("#disclaimer").innerHTML =
+    rules +
+    (hasEstimate ? "<br>Linhas marcadas como simulação não são opções à venda." : "") +
+    "<br>Voos: preço por pessoa retornado pelo Google Voos; o total da família aplica as regras acima. Confirme a tarifa no site antes de comprar.";
 }
 
-function modeCompare(offers) {
-  const best = {};
-  for (const offer of offers) {
-    best[offer.mode] = Math.min(best[offer.mode] ?? Infinity, offer.total_family);
+function renderResultSources() {
+  const box = $("#sources-strip");
+  const sources = state.result.sources || [];
+  if (!sources.length) {
+    box.hidden = true;
+    return;
   }
-  if (!best.air || !best.bus) return "";
-  const diff = Math.abs(best.air - best.bus);
-  const cheaper = best.air < best.bus ? "avião" : "ônibus";
-  return `<div class="mode-compare">
-    <span class="cmp"><b>✈ Aéreo</b> ${brl2.format(best.air)}</span>
-    <span class="cmp"><b>🚌 Ônibus</b> ${brl2.format(best.bus)}</span>
-    <span class="cmp-diff">${cheaper} sai ${brl2.format(diff)} mais barato</span>
-  </div>`;
+  box.hidden = false;
+  box.innerHTML = sources
+    .map((source) => {
+      const mode = source.mode === "air" ? "✈" : source.mode === "bus" ? "🚌" : "";
+      const count = source.count ?? state.rows.length;
+      const status = source.live
+        ? `<span class="dot live" aria-hidden="true"></span> ${count} ${count === 1 ? "opção real" : "opções reais"}`
+        : `<span class="dot off" aria-hidden="true"></span> ${esc(source.detail || "sem resultado agora")}`;
+      const ms = source.live && source.ms ? ` · ${(source.ms / 1000).toFixed(1)}s` : "";
+      return `<span class="source-chip ${source.live ? "ok" : "fail"}">
+        <b>${mode} ${esc(source.name)}</b>
+        <span>${status}${ms}</span>
+      </span>`;
+    })
+    .join("");
+}
+
+function renderBestOptions() {
+  const box = $("#best-options");
+  const combos = (state.result.combos || []).filter((c) => c.total_family);
+  if (!combos.length) {
+    box.hidden = true;
+    box.innerHTML = "";
+    return;
+  }
+  box.hidden = false;
+  box.innerHTML = combos
+    .map((combo) => {
+      const isBus = combo.mode === "bus";
+      const title = isBus ? "🚌 Ônibus" : "✈ Avião";
+      const detail =
+        isBus && combo.out && combo.ret
+          ? `${combo.out.company} (ida) + ${combo.ret.company} (volta)`
+          : isBus && combo.out
+            ? `${combo.out.company} · só ida`
+            : `${combo.out?.company || ""} · ida e volta`;
+      const cta = isBus ? "Abrir ClickBus" : `Abrir ${combo.provider || "Google Voos"}`;
+      const link = combo.out?.booking_url || "#";
+      return `<article class="best-option ${isBus ? "bus" : "air"}">
+        <span class="best-kicker">${title}</span>
+        <strong class="best-price">${brl2.format(combo.total_family)}</strong>
+        <span class="best-per">${brl2.format(combo.per_person)} por pessoa</span>
+        <span class="best-detail">${esc(detail)}</span>
+        <a class="cta small" href="${esc(link)}" target="_blank" rel="noopener">${esc(cta)} ↗</a>
+      </article>`;
+    })
+    .join("");
 }
 
 function filteredOffers() {
-  let offers = [...state.result.offers];
+  let offers = [...(state.rows || [])];
   if (state.filterMode !== "all") offers = offers.filter((o) => o.mode === state.filterMode);
-  if (state.filterCarrier !== "all") offers = offers.filter((o) => o.out.carrier === state.filterCarrier);
+  if (state.filterSource !== "all") offers = offers.filter((o) => o.source === state.filterSource);
   if (state.filterPeriod !== "all") offers = offers.filter((o) => matchesPeriod(o.out.depart_at, state.filterPeriod));
   return offers;
 }
@@ -559,20 +677,22 @@ function matchesPeriod(isoString, period) {
 }
 
 function sortOffers(offers) {
-  const score = (o) => o.total_family * (1 + o.out.stops * 0.12) + o.out.duration_min * 0.45;
+  const score = (o) => o.total_family * (1 + (o.out.stops || 0) * 0.12) + (o.out.duration_min || 0) * 0.45;
   const sorters = {
     best: (a, b) => score(a) - score(b),
     cheapest: (a, b) => a.total_family - b.total_family,
-    fastest: (a, b) => a.out.duration_min + (a.ret?.duration_min || 0) - (b.out.duration_min + (b.ret?.duration_min || 0)),
-    direct: (a, b) => a.out.stops - b.out.stops || a.total_family - b.total_family,
+    fastest: (a, b) => (a.out.duration_min || 0) + (a.ret?.duration_min || 0) - ((b.out.duration_min || 0) + (b.ret?.duration_min || 0)),
+    direct: (a, b) => (a.out.stops || 0) - (b.out.stops || 0) || a.total_family - b.total_family,
   };
   return offers.sort(sorters[state.sort] || sorters.best);
 }
 
 function renderFilters() {
   const wrap = $("#filters");
-  const modes = [...new Set(state.result.offers.map((o) => o.mode))];
-  const carriers = [...new Set(state.result.offers.map((o) => o.out.carrier))];
+  const rows = state.rows || [];
+  const modes = [...new Set(rows.map((o) => o.mode))];
+  const sources = [...new Set(rows.map((o) => o.source))];
+  const periods = [...new Set(rows.map((o) => periodOf(o.out.depart_at)))].filter((p) => p !== "any");
 
   const modeChips =
     modes.length > 1
@@ -587,18 +707,17 @@ function renderFilters() {
           .join("")
       : "";
 
-  const carrierChips =
-    carriers.length > 1 && carriers.length <= 6
-      ? `<button class="filter-chip ${state.filterCarrier === "all" ? "active" : ""}" data-carrier="all">Todas</button>` +
-        carriers
+  const sourceChips =
+    sources.length > 1
+      ? `<button class="filter-chip ${state.filterSource === "all" ? "active" : ""}" data-source="all">Todas as fontes</button>` +
+        sources
           .map(
             (c) =>
-              `<button class="filter-chip ${state.filterCarrier === c ? "active" : ""}" data-carrier="${c}">${c}</button>`
+              `<button class="filter-chip ${state.filterSource === c ? "active" : ""}" data-source="${esc(c)}">${esc(c)}</button>`
           )
           .join("")
       : "";
 
-  const periods = [...new Set(state.result.offers.map((o) => periodOf(o.out.depart_at)))].filter((p) => p !== "any");
   const periodChips =
     periods.length > 1
       ? `<button class="filter-chip ${state.filterPeriod === "all" ? "active" : ""}" data-period="all">Qualquer horário</button>` +
@@ -612,87 +731,94 @@ function renderFilters() {
           .join("")
       : "";
 
-  wrap.innerHTML = modeChips + carrierChips + periodChips;
+  wrap.innerHTML = modeChips + sourceChips + periodChips;
+}
+
+function companyMark(name) {
+  return (name || "?")
+    .replace(/[^A-Za-zÀ-ÿ0-9 ]/g, "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0])
+    .join("")
+    .toUpperCase();
 }
 
 function renderOffers() {
   const wrap = $("#offer-list");
-  let offers = sortOffers(filteredOffers());
+  let rows = sortOffers(filteredOffers());
 
-  if (!offers.length && state.filterPeriod !== "all" && state.result?.offers?.length) {
+  if (!rows.length && state.filterPeriod !== "all" && state.rows?.length) {
     state.filterPeriod = "all";
     renderFilters();
-    offers = sortOffers(filteredOffers());
+    rows = sortOffers(filteredOffers());
     toast("Nenhuma opção no horário escolhido — mostrando todos os horários.");
   }
 
-  if (!offers.length) {
+  if (!rows.length) {
     wrap.innerHTML = `<div class="empty-state"><h2>Nada com esses filtros</h2><p>Remova o filtro para ver as outras opções.</p></div>`;
     return;
   }
 
-  const cheapest = Math.min(...offers.map((o) => o.total_family));
+  const cheapest = Math.min(...rows.map((o) => o.total_family));
   const paxCount = state.result.query.pax;
 
-  wrap.innerHTML = offers
-    .map((o) => {
-      const isBest = o.total_family === cheapest;
-      const ret = o.ret
-        ? `<div class="leg">
-             <div class="leg-time">${hhmm(o.ret.depart_at)}</div>
-             <div class="leg-mid">
-               <div class="leg-line">
-                 <span class="leg-code"><strong>${o.ret.origin_code}</strong></span>
-                 <span class="bar ${o.ret.stops ? "stops" : ""}"></span>
-                 <span class="leg-code"><strong>${o.ret.destination_code}</strong></span>
-               </div>
-               <div class="leg-code" style="margin-top:4px">volta · ${duration(o.ret.duration_min)} · ${stopsLabel(o.ret.stops)}</div>
-             </div>
-             <div class="leg-time">${hhmm(o.ret.arrive_at)}</div>
-           </div>`
-        : "";
-
-      const days = dayShift(o.out.depart_at, o.out.arrive_at);
-
-      return `
-      <article class="offer ${isBest ? "best" : ""}">
-        <div>
-          <div class="offer-head">
-            <span class="carrier-mark">${o.out.carrier.slice(0, 2).toUpperCase()}</span>
-            <span class="carrier-name">${o.out.carrier}</span>
-            <span class="tag mode">${o.mode === "air" ? "voo" : "ônibus"}</span>
-            <span class="tag ${o.is_estimate ? "estimate" : "live"}">${o.is_estimate ? "simulação · sem disponibilidade confirmada" : "retornado pela Amadeus"}</span>
-            ${isBest ? `<span class="tag best">menor valor exibido</span>` : ""}
-          </div>
-
-          <div class="leg">
-            <div class="leg-time">${hhmm(o.out.depart_at)}</div>
-            <div class="leg-mid">
-              <div class="leg-line">
-                <span class="leg-code"><strong>${o.out.origin_code}</strong></span>
-                <span class="bar ${o.out.stops ? "stops" : ""}"></span>
-                <span class="leg-code"><strong>${o.out.destination_code}</strong></span>
-              </div>
-              <div class="leg-code" style="margin-top:4px">
-                ida · ${duration(o.out.duration_min)} · ${stopsLabel(o.out.stops)}
-                ${o.out.number ? ` · ${o.out.number}` : ""}
-              </div>
+  wrap.innerHTML = `<div class="compare-table" role="table" aria-label="Empresas, horários e preços">
+    <div class="cmp-head" role="row">
+      <span role="columnheader">Empresa</span>
+      <span role="columnheader">Horário</span>
+      <span role="columnheader">Duração</span>
+      <span role="columnheader">Por pessoa</span>
+      <span role="columnheader">Família</span>
+      <span role="columnheader"><span class="sr-only">Abrir no site</span></span>
+    </div>
+    ${rows
+      .map((o) => {
+        const isBest = o.total_family === cheapest;
+        const days = dayShift(o.out.depart_at, o.out.arrive_at);
+        const stops = stopsLabel(o.out.stops || 0);
+        const logo = o.logo
+          ? `<img src="${esc(o.logo)}" alt="" loading="lazy" onerror="this.remove()">`
+          : `<span class="mark">${esc(companyMark(o.company))}</span>`;
+        return `<div class="cmp-row ${isBest ? "best" : ""} ${o.is_estimate ? "estimate" : ""}" role="row">
+          <div class="cmp-company" role="cell">
+            <span class="cmp-logo">${logo}</span>
+            <div class="cmp-company-text">
+              <strong title="${esc(o.company)}">${esc(o.company)}</strong>
+              <small>
+                <span class="dot ${o.live ? "live" : "off"}" aria-hidden="true"></span>
+                ${esc(o.source)}${o.service && o.service !== "voo" ? ` · ${esc(o.service)}` : ""}
+                <span class="tag direction ${o.direction}">${DIRECTION_LABELS[o.direction] || "Ida e volta"}</span>
+                ${isBest ? `<span class="tag best">menor preço</span>` : ""}
+                ${o.is_estimate ? `<span class="tag estimate">simulação</span>` : ""}
+              </small>
             </div>
-            <div class="leg-time">${hhmm(o.out.arrive_at)}${days ? `<sup>+${days}</sup>` : ""}</div>
           </div>
-          ${ret}
-        </div>
-
-        <div class="offer-price">
-          <div class="total">${money(o.total_family)}</div>
-          <div class="per">total para ${paxCount} pessoa${paxCount > 1 ? "s" : ""}</div>
-          <div class="per">≈ ${money(o.price_adult)} por adulto</div>
-          ${o.seats_left && o.seats_left <= 4 ? `<div class="seats">restam ${o.seats_left} lugares</div>` : ""}
-          <a class="cta" href="${o.booking_url}" target="_blank" rel="noopener">Conferir preço real →</a>
-        </div>
-      </article>`;
-    })
-    .join("");
+          <div class="cmp-time" role="cell" data-label="Horário">
+            <span>${hhmm(o.out.depart_at)} <span class="arrow">→</span> ${hhmm(o.out.arrive_at)}${days ? `<sup>+${days}</sup>` : ""}</span>
+            <small>${dateLabel(o.out.depart_at)}${o.connections?.length ? ` · ${o.connections.length} trecho${o.connections.length > 1 ? "s" : ""}` : ""}</small>
+          </div>
+          <div class="cmp-dur" role="cell" data-label="Duração">
+            <span>${duration(o.out.duration_min || 0)}</span>
+            <small>${stops}</small>
+          </div>
+          <div class="cmp-price" role="cell" data-label="Por pessoa">
+            <span>${brl2.format(o.price_adult)}</span>
+            <small>${o.direction === "out" || o.direction === "ret" ? "este trecho" : "por pessoa"}</small>
+          </div>
+          <div class="cmp-total" role="cell" data-label="Família">
+            <span>${brl2.format(o.total_family)}</span>
+            <small>${paxCount} pessoa${paxCount > 1 ? "s" : ""}${o.is_estimate ? " · estimado" : ""}</small>
+          </div>
+          <div class="cmp-action" role="cell">
+            <a class="open-site" href="${esc(o.booking_url)}" target="_blank" rel="noopener" aria-label="Abrir ${esc(o.company)} no site">Abrir <span aria-hidden="true">↗</span></a>
+            ${o.seats_left && o.seats_left <= 4 ? `<small class="seats">restam ${o.seats_left}</small>` : ""}
+          </div>
+        </div>`;
+      })
+      .join("")}
+  </div>`;
 }
 
 function setupSorts() {
@@ -711,6 +837,7 @@ function setupSorts() {
     const btn = e.target.closest("button");
     if (!btn) return;
     if (btn.dataset.mode) state.filterMode = btn.dataset.mode;
+    if (btn.dataset.source) state.filterSource = btn.dataset.source;
     if (btn.dataset.carrier) state.filterCarrier = btn.dataset.carrier;
     if (btn.dataset.period) state.filterPeriod = btn.dataset.period;
     renderFilters();
@@ -1003,10 +1130,12 @@ function setupViews() {
 function applyView(view, persist = true) {
   const allowed = ["chat", "form", "route"];
   state.view = allowed.includes(view) ? view : "chat";
+  if (state.view === "route" && !$("#route-view")) state.view = "form";
   const isRoute = state.view === "route";
   $("#chat-panel").hidden = state.view !== "chat";
   $("#form-panel").hidden = state.view !== "form";
-  $("#route-view").hidden = !isRoute;
+  const routeView = $("#route-view");
+  if (routeView) routeView.hidden = !isRoute;
   $(".left-column").hidden = isRoute;
   $("#results").hidden = isRoute;
   $(".trip-panel").hidden = isRoute;
@@ -1165,7 +1294,9 @@ async function runChatAction(action) {
   if (action === "settings") return openSettings();
   if (action === "alert") return openAlertDialog();
   if (action === "flex") {
-    $("#flex-card")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    const card = $("#flex-card");
+    if (card?.hidden && state.payload) await loadFlex(state.payload);
+    card?.scrollIntoView({ behavior: "smooth", block: "center" });
     return;
   }
   if (action === "air" || action === "bus") {
@@ -1280,7 +1411,7 @@ function applyResult(result) {
   state.payload = payloadFromQuery(result.query);
   syncForm(result.query);
   renderResults();
-  loadFlex(state.payload);
+  $("#flex-card").hidden = true;
   loadHistory();
 
   const modes = new Set(result.query.modes);
