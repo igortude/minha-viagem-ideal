@@ -1,0 +1,22 @@
+[Unit]
+Description=Minha Viagem Ideal
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=viagem
+Group=viagem
+WorkingDirectory=/opt/minha-viagem-ideal
+EnvironmentFile=/etc/minha-viagem-ideal.env
+ExecStart=/usr/bin/python3 /opt/minha-viagem-ideal/run.py --no-browser
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=yes
+ReadWritePaths=/opt/minha-viagem-ideal/data
+
+[Install]
+WantedBy=multi-user.target

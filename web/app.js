@@ -1453,9 +1453,8 @@ async function refreshOllama() {
 }
 
 function settingsPayload() {
-  return {
+  const payload = {
     llm_provider: $("#set-provider").value,
-    openai_api_key: $("#set-openai-key").value.trim(),
     openai_model: $("#set-openai-model").value,
     stt_provider: $("#set-stt").value,
     stt_model: $("#set-stt-model").value,
@@ -1463,6 +1462,10 @@ function settingsPayload() {
     ollama_model: $("#set-ollama-model").value,
     auto_start_ollama: $("#set-auto-ollama").checked,
   };
+  // só envia a chave quando o campo foi preenchido, para não apagar a existente
+  const key = $("#set-openai-key").value.trim();
+  if (key) payload.openai_api_key = key;
+  return payload;
 }
 
 async function testLlm() {
