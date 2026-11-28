@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minha Viagem Ideal</title>
+<meta name="description" content="Passagens, roteiros dia a dia e guias de viagem em família — tudo no seu computador.">
+<meta name="theme-color" content="#0d6b5f">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..700&family=Inter:wght@400..700&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%9C%88%EF%B8%8F%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor"
+           stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9"></circle>
+        <path d="M15.6 8.4 13.8 13.8 8.4 15.6 10.2 10.2z"></path>
+      </svg>
+    </span>
+    <span class="brand-text">
+      <span class="brand-name">Minha Viagem <em>Ideal</em></span>
+      <span class="brand-tag">passagens · roteiros · guias</span>
+    </span>
+  </div>
+  <div class="topbar-right">
+    <div class="mode-switch" role="tablist" aria-label="Modo de busca">
+      <button class="mode-btn active" data-view="chat" role="tab" aria-selected="true">💬 Conversar</button>
+      <button class="mode-btn" data-view="form" role="tab" aria-selected="false">🔎 Formulário</button>
+      <button class="mode-btn" data-view="route" role="tab" aria-selected="false">🗺️ Roteiro</button>
+    </div>
+    <div class="sources" id="sources" aria-live="polite"></div>
+    <button class="ghost icon" id="settings-btn" type="button" title="Configurações" aria-label="Configurações">⚙</button>
+    <button class="ghost icon" id="theme-toggle" type="button" title="Alternar tema" aria-label="Alternar tema">◐</button>
+  </div>
+</header>
+
+<div class="setup-banner" id="setup-banner" hidden>
+  <div>
+    <strong>A integração com a Amadeus não está configurada.</strong>
+    <span>Você já pode consultar os sites e comparar os preços anotados sem configurar nada.</span>
+  </div>
+  <div class="setup-actions">
+    <a class="mini-link" href="https://developers.amadeus.com/register" target="_blank" rel="noopener">Criar chave grátis</a>
+    <button class="ghost" id="setup-dismiss" type="button">Entendi</button>
+  </div>
+</div>
+
+<main class="layout" id="layout">
+  <section class="trip-panel" aria-labelledby="trip-title">
+    <header>
+      <span class="trip-kicker">Sua viagem</span>
+      <h1 id="trip-title">Belo Horizonte → Joinville</h1>
+      <p>Ida <strong>10/01/2027</strong> · Volta <strong>25/01/2027</strong> · 2 adultos e 1 criança de 4 anos · Qualquer horário</p>
+    </header>
+    <div class="trip-columns">
+      <div>
+        <h2>Consulte nos sites</h2>
+        <p><strong>Avião:</strong> <a href="https://www.kayak.com.br/flights/CNF-JOI/2027-01-10/2027-01-25/2adults/children-4" target="_blank" rel="noopener">KAYAK com datas e passageiros</a> (CNF ↔ JOI).</p>
+        <p>Confira também direto na <a href="https://www.voeazul.com.br/br/pt/home" target="_blank" rel="noopener">Azul</a>, na <a href="https://www.voegol.com.br/" target="_blank" rel="noopener">GOL</a> e na <a href="https://www.latamairlines.com/br/pt" target="_blank" rel="noopener">LATAM</a>.</p>
+        <p><strong>Ônibus:</strong> ClickBus: <a href="https://www.clickbus.com.br/onibus/belo-horizonte-mg/joinville-sc" target="_blank" rel="noopener">ida</a> e <a href="https://www.clickbus.com.br/onibus/joinville-sc/belo-horizonte-mg" target="_blank" rel="noopener">volta</a>. Selecione as datas no site.</p>
+        <p>Consulte também <a href="https://queropassagem.com.br/" target="_blank" rel="noopener">Quero Passagem</a>, <a href="https://www.viacaocometa.com.br/" target="_blank" rel="noopener">Cometa</a> e <a href="https://expnordeste.com.br/" target="_blank" rel="noopener">Nordeste Transportes</a>.</p>
+        <p class="muted small">Os sites não necessariamente cobrem todas as empresas. Confira a tarifa e a disponibilidade de poltrona para a criança com a viação.</p>
+      </div>
+      <div>
+        <h2>Compare os preços que encontrar</h2>
+        <p id="trip-help">Informe os valores de ida e volta para toda a família, já com taxas e os extras que vocês vão usar. Se o site mostrar um único total, preencha o primeiro campo e deixe a volta em branco.</p>
+        <form id="trip-quote" aria-describedby="trip-help">
+          <div class="field"><label for="trip-provider">Empresa ou site</label><input id="trip-provider" type="text" required maxlength="80" placeholder="Ex.: Azul ou ClickBus / Cometa"></div>
+          <div class="field"><label for="trip-mode">Transporte</label><select id="trip-mode"><option value="air">Avião</option><option value="bus">Ônibus</option></select></div>
+          <div class="field"><label for="trip-out">Ida ou total (R$)</label><input id="trip-out" type="text" inputmode="decimal" required maxlength="16" placeholder="Ex.: 1.250,50"></div>
+          <div class="field"><label for="trip-back">Volta, se separada (R$)</label><input id="trip-back" type="text" inputmode="decimal" maxlength="16" placeholder="Ex.: 980,00"></div>
+          <button class="primary" type="submit">Adicionar à comparação</button>
+        </form>
+        <p id="trip-status" role="status" class="small"></p>
+        <ul id="trip-quotes" aria-label="Preços anotados do menor para o maior"></ul>
+        <p class="muted small">Os valores anotados ficam neste navegador e não são atualizados automaticamente.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================== ROTEIRO (guia da viagem) ========================== -->
+  <section class="route-view" id="route-view" hidden aria-labelledby="route-title">
+    <div class="route-hero">
+      <span class="kicker">Roteiro dia a dia</span>
+      <h1 id="route-title">Um guia completo para a família</h1>
+      <p>
+        Pontos turísticos e restaurantes reais do OpenStreetMap e da Wikipédia, com clima, distâncias
+        a pé ou de carro, orçamento e um guia pronto para baixar em PDF ou HTML.
+      </p>
+    </div>
+
+    <form class="route-form" id="route-form" novalidate>
+      <div class="route-field span-4">
+        <label for="route-city">Destino</label>
+        <select id="route-city" required></select>
+      </div>
+      <div class="route-field span-4">
+        <label for="route-arrive">Chegada</label>
+        <input id="route-arrive" type="date" required>
+      </div>
+      <div class="route-field span-4">
+        <label for="route-leave">Volta</label>
+        <input id="route-leave" type="date" required>
+      </div>
+
+      <div class="route-field span-3">
+        <label for="route-adults">Adultos</label>
+        <select id="route-adults">
+          <option>1</option><option selected>2</option><option>3</option>
+          <option>4</option><option>5</option><option>6</option>
+        </select>
+      </div>
+      <div class="route-field span-3">
+        <label for="route-children">Crianças</label>
+        <select id="route-children">
+          <option selected>0</option><option>1</option><option>2</option>
+          <option>3</option><option>4</option>
+        </select>
+      </div>
+      <div class="route-field span-3">
+        <label for="route-pace">Ritmo</label>
+        <select id="route-pace">
+          <option value="leve">Leve · 2 lugares/dia</option>
+          <option value="equilibrado" selected>Equilibrado · 3 lugares/dia</option>
+          <option value="intenso">Intenso · 4 lugares/dia</option>
+        </select>
+      </div>
+      <div class="route-field span-3">
+        <label for="route-km">Distância máxima <output id="route-km-out">8 km</output></label>
+        <input id="route-km" type="range" min="1" max="25" step="1" value="8">
+      </div>
+
+      <div class="route-field span-8">
+        <label for="route-lodging">
+          Onde vocês vão dormir <span class="hint">endereço, hotel ou bairro</span>
+        </label>
+        <input id="route-lodging" type="text" autocomplete="off" spellcheck="false"
+               placeholder="Ex.: Rua Blumenau 178, Joinville">
+        <p class="route-help" id="route-lodging-help">
+          Com o endereço, o roteiro calcula a distância real da hospedagem até cada lugar.
+          Sem endereço, uso o centro da cidade.
+        </p>
+        <div class="route-inline">
+          <button type="button" class="ghost small-btn" id="route-lodging-check">Testar endereço</button>
+          <a class="guest-link" id="route-airbnb" href="#" target="_blank" rel="noopener">
+            Procurar hospedagem no Airbnb ↗
+          </a>
+        </div>
+        <p class="route-help" id="route-lodging-result" role="status"></p>
+      </div>
+      <div class="route-field span-2">
+        <label for="route-budget">Orçamento (R$) <span class="hint">opcional</span></label>
+        <input id="route-budget" type="text" inputmode="decimal" placeholder="6.000">
+      </div>
+      <div class="route-field span-2">
+        <label for="route-lang">Idioma do guia</label>
+        <select id="route-lang">
+          <option value="pt">Português</option>
+          <option value="en">English</option>
+          <option value="es">Español</option>
+        </select>
+      </div>
+
+      <div class="route-field span-12">
+        <span class="label">O que vocês gostam</span>
+        <div class="interest-chips" id="route-interests" role="group" aria-label="Interesses da viagem">
+          <button type="button" class="interest" data-interest="cultura" aria-pressed="false">🏛 Cultura</button>
+          <button type="button" class="interest" data-interest="natureza" aria-pressed="false">🌳 Natureza</button>
+          <button type="button" class="interest" data-interest="gastronomia" aria-pressed="false">🍽 Gastronomia</button>
+          <button type="button" class="interest" data-interest="família" aria-pressed="false">🎡 Família</button>
+          <button type="button" class="interest" data-interest="noite" aria-pressed="false">🌙 Noite</button>
+        </div>
+      </div>
+
+      <div class="route-actions">
+        <button class="primary" type="submit" id="route-build">
+          <span class="btn-label">Montar roteiro</span>
+          <span class="spinner" hidden></span>
+        </button>
+        <button class="ghost" type="button" id="route-to-flights">✈ Ver passagens</button>
+      </div>
+    </form>
+
+    <div id="route-status" class="route-status" role="status" aria-live="polite"></div>
+    <div id="route-result" class="route-result"></div>
+  </section>
+
+  <div class="left-column">
+
+    <!-- ============================ CHAT ============================ -->
+    <aside class="chat-panel" id="chat-panel">
+      <div class="chat-head">
+        <div>
+          <div class="chat-title">Assistente de viagem</div>
+          <div class="chat-model" id="chat-model">carregando…</div>
+        </div>
+        <button class="ghost icon" id="chat-settings" type="button" title="Configurar IA" aria-label="Configurar IA">⚙</button>
+      </div>
+
+      <div class="chat-messages" id="chat-messages"></div>
+      <div class="chat-quick" id="chat-quick"></div>
+
+      <form class="chat-input" id="chat-form">
+        <button type="button" class="icon-btn" id="mic" title="Gravar áudio" aria-label="Gravar áudio">🎤</button>
+        <textarea id="chat-text" rows="1" placeholder="Ex.: Curitiba → São Paulo"></textarea>
+        <label class="icon-btn" title="Enviar arquivo de áudio">
+          <input type="file" id="audio-file" accept="audio/*" hidden>📎
+        </label>
+        <button type="submit" class="send-btn" id="chat-send" aria-label="Enviar mensagem">➤</button>
+      </form>
+      <p class="chat-hint" id="chat-hint"></p>
+    </aside>
+
+    <!-- ========================== FORMULÁRIO ========================== -->
+    <aside class="search-panel" id="form-panel" hidden>
+      <form id="search-form" novalidate>
+        <div class="route-fields">
+          <div class="field">
+            <label for="origin">Saindo de</label>
+            <div class="combo" id="origin-combo">
+              <input id="origin" name="origin" type="text" autocomplete="off" spellcheck="false"
+                     placeholder="Cidade de origem" role="combobox" aria-expanded="false" aria-autocomplete="list">
+              <ul class="combo-list" role="listbox" hidden></ul>
+            </div>
+          </div>
+
+          <button type="button" class="swap" id="swap" title="Inverter origem e destino" aria-label="Inverter origem e destino">⇅</button>
+
+          <div class="field">
+            <label for="destination">Indo para</label>
+            <div class="combo" id="destination-combo">
+              <input id="destination" name="destination" type="text" autocomplete="off" spellcheck="false"
+                     placeholder="Cidade de destino" role="combobox" aria-expanded="false" aria-autocomplete="list">
+              <ul class="combo-list" role="listbox" hidden></ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="dates">
+          <div class="field">
+            <label for="depart">Ida</label>
+            <input id="depart" type="date" required>
+          </div>
+          <div class="field">
+            <label for="ret">Volta <span class="hint">opcional</span></label>
+            <input id="ret" type="date">
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="label">Quem vai viajar</span>
+          <div class="pax-grid">
+            <div class="pax" data-pax="adults">
+              <div class="pax-label"><strong>Adultos</strong><span>12+ anos</span></div>
+              <div class="stepper">
+                <button type="button" data-step="-1" aria-label="Menos adultos">−</button>
+                <output>2</output>
+                <button type="button" data-step="1" aria-label="Mais adultos">+</button>
+              </div>
+            </div>
+            <div class="pax" data-pax="children">
+              <div class="pax-label"><strong>Crianças</strong><span>2 a 11 anos</span></div>
+              <div class="stepper">
+                <button type="button" data-step="-1" aria-label="Menos crianças">−</button>
+                <output>0</output>
+                <button type="button" data-step="1" aria-label="Mais crianças">+</button>
+              </div>
+            </div>
+            <div class="pax" data-pax="infants">
+              <div class="pax-label"><strong>Bebês</strong><span>0 a 1 ano</span></div>
+              <div class="stepper">
+                <button type="button" data-step="-1" aria-label="Menos bebês">−</button>
+                <output>0</output>
+                <button type="button" data-step="1" aria-label="Mais bebês">+</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="cabin">Classe do voo</label>
+          <select id="cabin">
+            <option value="ECONOMY">Econômica</option>
+            <option value="PREMIUM_ECONOMY">Premium econômica</option>
+            <option value="BUSINESS">Executiva</option>
+            <option value="FIRST">Primeira classe</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <span class="label">Transporte</span>
+          <div class="mode-toggles" id="mode-toggles" role="group" aria-label="Escolha do transporte">
+            <button type="button" class="mode-chip" data-modes="air" aria-pressed="false">✈ Aéreo</button>
+            <button type="button" class="mode-chip" data-modes="bus" aria-pressed="false">🚌 Ônibus</button>
+            <button type="button" class="mode-chip active" data-modes="air,bus" aria-pressed="true">✈🚌 Comparar</button>
+          </div>
+          <input type="checkbox" id="mode-air" checked hidden>
+          <input type="checkbox" id="mode-bus" checked hidden>
+        </div>
+
+        <button class="primary" type="submit" id="search-btn">
+          <span class="btn-label">Buscar passagens</span>
+          <span class="spinner" hidden></span>
+        </button>
+
+        <p class="rules" id="rules"></p>
+      </form>
+    </aside>
+
+    <section class="alerts" id="alerts">
+      <div class="alerts-head">
+        <h2>Meus alertas</h2>
+        <span class="count" id="alerts-count">0</span>
+      </div>
+      <div id="alerts-list" class="alerts-list">
+        <p class="muted small">Salve uma busca e acompanhe se o preço caiu.</p>
+      </div>
+    </section>
+  </div>
+
+  <!-- ========================== RESULTADOS ========================== -->
+  <section class="results" id="results">
+
+    <div class="empty-state" id="empty-state">
+      <span class="hero-kicker">Planejador de viagens em família</span>
+      <h1>Quanto custa levar <em>todo mundo</em>?</h1>
+      <p id="empty-lead">Escolha a origem, o destino e as datas. O app compara voos e ônibus e mostra o total para a família inteira.</p>
+      <div class="quick-routes" id="quick-routes"></div>
+      <div class="how-it-works">
+        <div><span>1</span><p>Conte o destino e as datas</p></div>
+        <div><span>2</span><p>Veja o total da família</p></div>
+        <div><span>3</span><p>Confira o preço final no site da empresa</p></div>
+      </div>
+    </div>
+
+    <div id="loading" class="loading" hidden>
+      <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+    </div>
+
+    <div id="result-content" hidden>
+      <div class="summary">
+        <div class="summary-text">
+          <h2 id="summary-title"></h2>
+          <p id="summary-sub"></p>
+        </div>
+        <button class="ghost" id="save-alert" type="button">🔔 Salvar alerta</button>
+      </div>
+
+      <div class="warnings" id="warnings" hidden></div>
+
+      <div class="flex-card" id="flex-card" hidden>
+        <div class="flex-head">
+          <strong>Flexibilidade de datas</strong>
+          <span class="muted small">estimativa de preço por dia</span>
+        </div>
+        <div class="flex-bars" id="flex-bars"></div>
+      </div>
+
+      <div class="trend-card" id="trend-card" hidden>
+        <div class="flex-head">
+          <strong>Histórico desta rota</strong>
+          <span class="muted small" id="trend-label"></span>
+        </div>
+        <canvas id="trend-canvas" height="70"></canvas>
+      </div>
+
+      <div class="toolbar">
+        <div class="sorts" role="tablist" aria-label="Ordenar">
+          <button class="sort active" data-sort="best" role="tab" aria-selected="true">Recomendados</button>
+          <button class="sort" data-sort="cheapest" role="tab" aria-selected="false">Mais barato</button>
+          <button class="sort" data-sort="fastest" role="tab" aria-selected="false">Mais rápido</button>
+          <button class="sort" data-sort="direct" role="tab" aria-selected="false">Sem paradas</button>
+        </div>
+        <div class="filters" id="filters"></div>
+      </div>
+
+      <div class="offers" id="offer-list"></div>
+      <p class="disclaimer" id="disclaimer"></p>
+    </div>
+  </section>
+</main>
+
+<!-- ===================== CONFIGURAÇÕES ===================== -->
+<dialog id="settings-dialog">
+  <form method="dialog" class="dialog-body settings-body">
+    <h3>Configurações</h3>
+
+    <section class="settings-block">
+      <h4>Inteligência artificial</h4>
+      <label class="field">
+        <span>Quem responde no chat</span>
+        <select id="set-provider">
+          <option value="auto">Automático (OpenAI se houver chave, senão Ollama)</option>
+          <option value="openai">OpenAI (nuvem)</option>
+          <option value="ollama">Ollama (local, grátis)</option>
+          <option value="none">Nenhum (usar só o formulário)</option>
+        </select>
+      </label>
+
+      <div id="block-openai" class="settings-inner">
+        <label class="field">
+          <span>API key da OpenAI</span>
+          <input type="password" id="set-openai-key" placeholder="sk-..." autocomplete="off">
+        </label>
+        <p class="muted small" id="openai-key-hint"></p>
+        <label class="field">
+          <span>Modelo</span>
+          <select id="set-openai-model"></select>
+        </label>
+      </div>
+
+      <div id="block-ollama" class="settings-inner">
+        <label class="field">
+          <span>Servidor do Ollama</span>
+          <input type="text" id="set-ollama-host" placeholder="http://127.0.0.1:11434">
+        </label>
+        <div class="ollama-row">
+          <span class="status-pill" id="ollama-status">verificando…</span>
+          <button type="button" class="ghost small-btn" id="ollama-start">Iniciar Ollama</button>
+          <button type="button" class="ghost small-btn" id="ollama-refresh">Atualizar modelos</button>
+        </div>
+        <label class="field">
+          <span>Modelo local</span>
+          <select id="set-ollama-model"></select>
+        </label>
+        <label class="check-row">
+          <input type="checkbox" id="set-auto-ollama">
+          <span>Iniciar o Ollama junto com o app</span>
+        </label>
+      </div>
+
+      <label class="check-row"><span id="llm-test-result" class="muted small"></span></label>
+    </section>
+
+    <section class="settings-block">
+      <h4>Voz → texto</h4>
+      <label class="field">
+        <span>Como transcrever o áudio</span>
+        <select id="set-stt">
+          <option value="auto">Automático</option>
+          <option value="openai">Whisper da OpenAI</option>
+          <option value="local">Whisper local (CLI)</option>
+          <option value="none">Desligado</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>Modelo do Whisper (OpenAI)</span>
+        <select id="set-stt-model"></select>
+      </label>
+      <p class="muted small" id="stt-status"></p>
+    </section>
+
+    <div class="dialog-actions">
+      <button type="button" class="ghost" id="settings-test">Testar conexão</button>
+      <button value="cancel" class="ghost" type="submit">Fechar</button>
+      <button value="save" class="primary" type="submit" id="settings-save">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Modal de alerta -->
+<dialog id="alert-dialog">
+  <form method="dialog" class="dialog-body">
+    <h3>Salvar alerta de preço</h3>
+    <p class="muted" id="alert-route"></p>
+    <label class="field">
+      <span>Avisar quando o total da família ficar abaixo de</span>
+      <input type="number" id="alert-target" min="0" step="10" placeholder="Ex.: 1200">
+    </label>
+    <label class="check-row">
+      <input type="checkbox" id="alert-anonymous" checked>
+      <span>Este é só um lembrete local (sem e-mail)</span>
+    </label>
+    <div class="dialog-actions">
+      <button value="cancel" class="ghost" type="submit">Cancelar</button>
+      <button value="save" class="primary" type="submit" id="alert-confirm">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="/app.js"></script>
+<script src="/trip.js"></script>
+<script src="/roteiro.js"></script>
+</body>
+</html>

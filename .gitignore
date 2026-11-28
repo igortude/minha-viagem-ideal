@@ -1,0 +1,13 @@
+# dados locais (não vão para o repositório)
+data/*.db
+data/*.db-journal
+data/settings.json
+.env
+*.log
+
+# python / sistema
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.DS_Store
