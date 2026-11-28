@@ -59,9 +59,8 @@ def save(patch: dict) -> dict:
         value = patch[key]
         if key in ("openai_api_key", "geoapify_key", "openweather_key"):
             value = (value or "").strip()
-            value = (value or "").strip()
-            if not value or value.startswith("sk-••") or value == "***":
-                current.pop(key, None)
+            # campo em branco ou mascarado significa "manter a chave atual"
+            if not value or "••" in value or value == "***":
                 continue
         current[key] = value
 
