@@ -19,11 +19,22 @@ Se preferir: `python3 run.py` (ou `python3 run.py --no-browser` para não abrir 
 
 ---
 
-## Viagem Belo Horizonte ↔ Joinville
+## Painel “Sua viagem”
 
-A busca já abre com ida em **10/01/2027**, volta em **25/01/2027** e **dois adultos e uma criança**. O painel da viagem abre o KAYAK com a criança de 4 anos e oferece links para consultar as empresas. Na ClickBus, escolha as datas manualmente em cada sentido.
+Tudo no painel é escolhido por você — nada vem fixo no código:
 
-Anote no painel os **valores da família inteira**, com taxas e extras: se o preço for único para ida e volta, preencha somente o primeiro campo. O app soma os valores em reais, ordena do menor ao maior e guarda a lista no navegador. As anotações não são atualizadas automaticamente. A cobertura das fontes não é integral.
+- **origem e destino** (com botão para inverter);
+- **ida e volta** (o contador mostra quantos dias faltam e a volta acompanha a duração da viagem);
+- **adultos, crianças (com as idades) e bebês**;
+- **horário preferido** (manhã, tarde, noite ou qualquer).
+
+As escolhas ficam salvas em `data/settings.json`, valem para as outras abas e alimentam os links abaixo.
+
+### Buscar em todos os sites
+
+Cada cartão abre o site já com **origem, destino, datas e passageiros** preenchidos — voos no Google Flights, Kayak, Skyscanner e Decolar; ônibus na ClickBus e na Buser; hospedagem no Trivago, Booking.com e Airbnb. O botão **Abrir os principais ↗** dispara as quatro buscas mais usadas de uma vez (o navegador pode pedir para liberar pop-ups).
+
+Os comparadores (Kayak, Skyscanner, Decolar, Trivago) bloqueiam leitura automática dos preços por robôs, então o app não raspa os valores deles: ele monta a busca certa e deixa você anotar o total encontrado. Anote no painel os **valores da família inteira**, com taxas e extras: se o preço for único para ida e volta, preencha somente o primeiro campo. O app soma os valores em reais, ordena do menor ao maior e guarda a lista no navegador, por rota. As anotações não são atualizadas automaticamente.
 
 ## O que mais ele faz
 
@@ -33,6 +44,7 @@ Anote no painel os **valores da família inteira**, com taxas e extras: se o pre
 - **Histórico da rota**: cada busca é salva; o app desenha a tendência de preço daquela rota.
 - **Alertas locais**: salve uma busca com preço-alvo e clique em “Verificar agora” quando quiser (não envia e-mail, é um lembrete seu).
 - **Link de conferência em cada oferta**, levando para o site da companhia/busca para você fechar no preço final.
+- **Filme do app**: um tour curto de 5 segundos abre na primeira visita (dá para pular ou ativar o som) e fica disponível no botão **▶ Tour** da barra do topo. Os vídeos também aparecem, em loop discreto, enquanto as buscas e o roteiro são montados.
 
 ---
 

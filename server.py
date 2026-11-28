@@ -127,19 +127,74 @@ class Handler(BaseHTTPRequestHandler):
         if not path.exists() or not path.is_file():
             self._send_json({"error": "não encontrado"}, 404)
             return
-        data = path.read_bytes()
+
+        try:
+            size = path.stat().st_size
+        except OSError:
+            self._send_json({"error": "não encontrado"}, 404)
+            return
+
         mime, _ = mimetypes.guess_type(path.name)
-        if path.suffix == ".js":
+        if path.suffix in (".js", ".mjs"):
             mime = "text/javascript"
+        elif path.suffix == ".webmanifest":
+            mime = "application/manifest+json"
         mime = mime or "application/octet-stream"
         if mime.startswith("text/") or mime in ("application/javascript", "application/json", "image/svg+xml"):
             mime += "; charset=utf-8"
-        self.send_response(200)
+
+        is_media = path.parent == WEB / "media"
+        cache = "public, max-age=604800, immutable" if is_media else "no-cache"
+
+        start, end = 0, size - 1
+        status = 200
+        header = (self.headers.get("Range") or "").strip()
+        if header.startswith("bytes=") and "," not in header:
+            raw = header[6:].split("-", 1)
+            try:
+                if raw[0]:
+                    start = int(raw[0])
+                    end = int(raw[1]) if len(raw) > 1 and raw[1] else size - 1
+                elif len(raw) > 1 and raw[1]:
+                    start = max(size - int(raw[1]), 0)
+                else:
+                    start = 0
+            except ValueError:
+                start, end = 0, size - 1
+            else:
+                end = min(end, size - 1)
+                if start > end or start >= size:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                status = 206
+
+        length = max(end - start + 1, 0)
+        self.send_response(status)
         self.send_header("Content-Type", mime)
-        self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(length))
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Cache-Control", cache)
+        if status == 206:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
         self.end_headers()
-        self.wfile.write(data)
+
+        if self.command == "HEAD":
+            return
+        try:
+            with path.open("rb") as fh:
+                fh.seek(start)
+                remaining = length
+                while remaining > 0:
+                    chunk = fh.read(min(64 * 1024, remaining))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    remaining -= len(chunk)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def _body(self) -> dict:
         length = int(self.headers.get("Content-Length") or 0)
@@ -270,6 +325,17 @@ class Handler(BaseHTTPRequestHandler):
             traceback.print_exc()
             self._send_json({"error": f"erro interno: {exc}"}, 500)
 
+    def do_HEAD(self) -> None:  # noqa: N802
+        if not self._authorized():
+            self._deny()
+            return
+        path = urlparse(self.path).path
+        target = WEB / "index.html" if path in ("/", "/index.html") else (WEB / path.lstrip("/")).resolve()
+        if not str(target).startswith(str(WEB.resolve())):
+            self._send_json({"error": "caminho inválido"}, 403)
+            return
+        self._send_file(target)
+
     def do_POST(self) -> None:  # noqa: N802
         if not self._authorized():
             self._deny()
@@ -293,6 +359,11 @@ class Handler(BaseHTTPRequestHandler):
                 except KeyError as exc:
                     raise service.QueryError(f"Campo obrigatório ausente: {exc}")
                 self._send_json({"watch": watch}, 201)
+                return
+            if path == "/api/trip":
+                payload = self._body()
+                trip = service.set_trip(payload)
+                self._send_json({"trip": trip, "meta": service.meta()})
                 return
             if path == "/api/settings":
                 payload = self._body()

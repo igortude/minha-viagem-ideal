@@ -35,6 +35,9 @@
       <button class="mode-btn" data-view="route" role="tab" aria-selected="false">🗺️ Roteiro</button>
     </div>
     <div class="sources" id="sources" aria-live="polite"></div>
+    <button class="ghost tour-btn" id="tour-btn" type="button" title="Ver o filme do app" aria-label="Ver o filme do app">
+      <span aria-hidden="true">▶</span><span class="tour-label">Tour</span>
+    </button>
     <button class="ghost icon" id="settings-btn" type="button" title="Configurações" aria-label="Configurações">⚙</button>
     <button class="ghost icon" id="theme-toggle" type="button" title="Alternar tema" aria-label="Alternar tema">◐</button>
   </div>
@@ -54,21 +57,82 @@
 <main class="layout" id="layout">
   <section class="trip-panel" aria-labelledby="trip-title">
     <header>
-      <span class="trip-kicker">Sua viagem</span>
-      <h1 id="trip-title">Belo Horizonte → Joinville</h1>
-      <p>Ida <strong>10/01/2027</strong> · Volta <strong>25/01/2027</strong> · 2 adultos e 1 criança de 4 anos · Qualquer horário</p>
+      <h2 class="trip-kicker" id="trip-title">Sua viagem</h2>
+      <div class="trip-route">
+        <label class="trip-city">
+          <span>Saindo de</span>
+          <span class="trip-city-value" id="trip-origin-value"></span>
+          <select id="trip-origin" aria-label="Cidade de origem"></select>
+        </label>
+        <span class="trip-route-arrow" aria-hidden="true">→</span>
+        <label class="trip-city">
+          <span>Indo para</span>
+          <span class="trip-city-value" id="trip-destination-value"></span>
+          <select id="trip-destination" aria-label="Cidade de destino"></select>
+        </label>
+        <button class="trip-swap" id="trip-swap" type="button" title="Inverter origem e destino" aria-label="Inverter origem e destino">⇅</button>
+      </div>
+      <div class="trip-dates" id="trip-dates">
+        <label class="trip-date">
+          <span>Ida</span>
+          <input id="trip-depart" type="date" aria-label="Data de ida" required>
+        </label>
+        <span class="trip-date-arrow" aria-hidden="true">→</span>
+        <label class="trip-date">
+          <span>Volta</span>
+          <input id="trip-return" type="date" aria-label="Data de volta" required>
+        </label>
+        <output class="trip-count" id="trip-count" aria-live="polite"></output>
+      </div>
+      <div class="trip-facts">
+        <label class="trip-fact">
+          <span>Adultos</span>
+          <select id="trip-adults" aria-label="Adultos">
+            <option>1</option><option>2</option><option>3</option><option>4</option><option>5</option>
+            <option>6</option><option>7</option><option>8</option><option>9</option>
+          </select>
+        </label>
+        <label class="trip-fact">
+          <span>Crianças</span>
+          <select id="trip-children" aria-label="Crianças de 2 a 11 anos">
+            <option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option>
+          </select>
+        </label>
+        <label class="trip-fact" id="trip-ages-field" hidden>
+          <span>Idades</span>
+          <input id="trip-ages" type="text" inputmode="numeric" maxlength="24" placeholder="4, 8" autocomplete="off">
+        </label>
+        <label class="trip-fact">
+          <span>Bebês</span>
+          <select id="trip-infants" aria-label="Bebês de 0 a 1 ano">
+            <option>0</option><option>1</option><option>2</option><option>3</option><option>4</option>
+          </select>
+        </label>
+        <label class="trip-fact">
+          <span>Horário</span>
+          <select id="trip-period" aria-label="Horário preferido">
+            <option value="any">Qualquer</option>
+            <option value="morning">Manhã</option>
+            <option value="afternoon">Tarde</option>
+            <option value="night">Noite</option>
+          </select>
+        </label>
+      </div>
     </header>
     <div class="trip-columns">
       <div>
-        <h2>Consulte nos sites</h2>
-        <p><strong>Avião:</strong> <a href="https://www.kayak.com.br/flights/CNF-JOI/2027-01-10/2027-01-25/2adults/children-4" target="_blank" rel="noopener">KAYAK com datas e passageiros</a> (CNF ↔ JOI).</p>
-        <p>Confira também direto na <a href="https://www.voeazul.com.br/br/pt/home" target="_blank" rel="noopener">Azul</a>, na <a href="https://www.voegol.com.br/" target="_blank" rel="noopener">GOL</a> e na <a href="https://www.latamairlines.com/br/pt" target="_blank" rel="noopener">LATAM</a>.</p>
-        <p><strong>Ônibus:</strong> ClickBus: <a href="https://www.clickbus.com.br/onibus/belo-horizonte-mg/joinville-sc" target="_blank" rel="noopener">ida</a> e <a href="https://www.clickbus.com.br/onibus/joinville-sc/belo-horizonte-mg" target="_blank" rel="noopener">volta</a>. Selecione as datas no site.</p>
-        <p>Consulte também <a href="https://queropassagem.com.br/" target="_blank" rel="noopener">Quero Passagem</a>, <a href="https://www.viacaocometa.com.br/" target="_blank" rel="noopener">Cometa</a> e <a href="https://expnordeste.com.br/" target="_blank" rel="noopener">Nordeste Transportes</a>.</p>
-        <p class="muted small">Os sites não necessariamente cobrem todas as empresas. Confira a tarifa e a disponibilidade de poltrona para a criança com a viação.</p>
+        <div class="trip-sites-head">
+          <h3>Buscar em todos os sites</h3>
+          <button class="ghost small-btn" id="trip-open-all" type="button">Abrir os principais ↗</button>
+        </div>
+        <div class="trip-sites" id="trip-sites"></div>
+        <p class="muted small" id="trip-sites-note">
+          Cada link abre o site já com origem, destino, datas e passageiros. Confira a tarifa final e
+          anote o total ao lado para comparar.
+        </p>
       </div>
       <div>
-        <h2>Compare os preços que encontrar</h2>
+        <h3>Compare os preços que encontrar</h3>
         <p id="trip-help">Informe os valores de ida e volta para toda a família, já com taxas e os extras que vocês vão usar. Se o site mostrar um único total, preencha o primeiro campo e deixe a volta em branco.</p>
         <form id="trip-quote" aria-describedby="trip-help">
           <div class="field"><label for="trip-provider">Empresa ou site</label><input id="trip-provider" type="text" required maxlength="80" placeholder="Ex.: Azul ou ClickBus / Cometa"></div>
@@ -188,6 +252,13 @@
     </form>
 
     <div id="route-status" class="route-status" role="status" aria-live="polite"></div>
+    <figure class="route-film" id="route-film" hidden>
+      <video class="ambient" autoplay muted loop playsinline preload="metadata" poster="/media/poster.jpg" aria-hidden="true" tabindex="-1">
+        <source src="/media/loop.webm" type="video/webm">
+        <source src="/media/loop.mp4" type="video/mp4">
+      </video>
+      <figcaption>Montando o roteiro com lugares reais e distâncias…</figcaption>
+    </figure>
     <div id="route-result" class="route-result"></div>
   </section>
 
@@ -340,6 +411,13 @@
     </div>
 
     <div id="loading" class="loading" hidden>
+      <figure class="loading-film">
+        <video class="ambient" autoplay muted loop playsinline preload="metadata" poster="/media/poster.jpg" aria-hidden="true" tabindex="-1">
+          <source src="/media/loop.webm" type="video/webm">
+          <source src="/media/loop.mp4" type="video/mp4">
+        </video>
+        <figcaption>Procurando as melhores opções para a família…</figcaption>
+      </figure>
       <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
     </div>
 
@@ -486,8 +564,31 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<!-- ===================== FILME ===================== -->
+<dialog id="film-dialog" class="film-dialog" aria-label="Filme do Minha Viagem Ideal">
+  <div class="film-shell">
+    <video id="film-video" playsinline preload="none" poster="/media/poster.jpg">
+      <source src="/media/filme.webm" type="video/webm">
+      <source src="/media/filme.mp4" type="video/mp4">
+    </video>
+    <div class="film-veil" aria-hidden="true"></div>
+    <div class="film-head">
+      <span class="film-kicker">Minha Viagem <em>Ideal</em></span>
+      <button class="film-close" id="film-close" type="button" aria-label="Fechar vídeo">✕</button>
+    </div>
+    <div class="film-foot">
+      <p class="film-title">O mundo cabe nas férias de vocês.</p>
+      <div class="film-actions">
+        <button class="film-sound" id="film-sound" type="button" aria-pressed="false">🔈 Ativar som</button>
+        <span class="film-note" id="film-note">um respiro antes de planejar</span>
+      </div>
+    </div>
+  </div>
+</dialog>
+
 <script src="/app.js"></script>
 <script src="/trip.js"></script>
 <script src="/roteiro.js"></script>
+<script src="/film.js"></script>
 </body>
 </html>

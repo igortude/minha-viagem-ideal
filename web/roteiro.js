@@ -160,6 +160,8 @@
     button.disabled = on;
     button.querySelector(".spinner").hidden = !on;
     button.querySelector(".btn-label").textContent = on ? "Montando o roteiro…" : "Montar roteiro";
+    if (on) window.FilmAmbient?.start();
+    else window.FilmAmbient?.stop();
   }
 
   /* ---------------------------------------------------------------- */

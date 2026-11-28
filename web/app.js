@@ -19,6 +19,7 @@ const state = {
   sort: "best",
   filterMode: "all",
   filterCarrier: "all",
+  filterPeriod: "all",
   watches: [],
   history: [],
   chat: [],
@@ -230,6 +231,8 @@ async function init() {
   $("#ret").value = state.meta.defaults.ret;
   $("#ret").min = state.meta.defaults.depart;
 
+  window.TripPanel?.init(state.meta);
+
   $("#rules").textContent = Object.values(state.meta.pricing_rules).join(" · ");
 
   renderSources();
@@ -303,7 +306,10 @@ function renderQuickRoutes() {
 }
 
 function setupPax() {
-  state.pax.children = state.meta.defaults.children;
+  const defaults = state.meta.defaults;
+  for (const key of ["adults", "children", "infants"]) {
+    if (Number.isFinite(Number(defaults[key]))) state.pax[key] = Number(defaults[key]);
+  }
   $$(".pax").forEach((row) => {
     const key = row.dataset.pax;
     const out = $("output", row);
@@ -332,6 +338,16 @@ function setPax(key, value) {
   $("output", row).textContent = value;
   refreshStepperLimits();
 }
+
+// painel da viagem -> contadores do formulário
+window.syncFormPax = (previous, next) => {
+  for (const key of ["adults", "children", "infants"]) {
+    const before = Number(previous?.[key]);
+    const after = Number(next?.[key]);
+    if (!Number.isFinite(before) || !Number.isFinite(after)) continue;
+    if (state.pax[key] === before) setPax(key, after);
+  }
+};
 
 function refreshStepperLimits() {
   $$(".pax").forEach((row) => {
@@ -444,6 +460,8 @@ async function doSearch(overrides = {}) {
     state.sort = "best";
     state.filterMode = "all";
     state.filterCarrier = "all";
+    const tripPeriod = window.TripPanel?.period?.() || "any";
+    state.filterPeriod = tripPeriod === "any" ? "all" : tripPeriod;
     renderResults();
     loadFlex(payload);
     loadHistory();
@@ -521,7 +539,23 @@ function filteredOffers() {
   let offers = [...state.result.offers];
   if (state.filterMode !== "all") offers = offers.filter((o) => o.mode === state.filterMode);
   if (state.filterCarrier !== "all") offers = offers.filter((o) => o.out.carrier === state.filterCarrier);
+  if (state.filterPeriod !== "all") offers = offers.filter((o) => matchesPeriod(o.out.depart_at, state.filterPeriod));
   return offers;
+}
+
+const PERIOD_LABELS = { morning: "☀ Manhã", afternoon: "Tarde", night: "🌙 Noite" };
+
+function periodOf(isoString) {
+  const hour = Number(String(isoString || "").slice(11, 13));
+  if (!Number.isFinite(hour)) return "any";
+  if (hour >= 5 && hour <= 11) return "morning";
+  if (hour >= 12 && hour <= 17) return "afternoon";
+  return "night";
+}
+
+function matchesPeriod(isoString, period) {
+  if (period === "all") return true;
+  return periodOf(isoString) === period;
 }
 
 function sortOffers(offers) {
@@ -564,12 +598,33 @@ function renderFilters() {
           .join("")
       : "";
 
-  wrap.innerHTML = modeChips + carrierChips;
+  const periods = [...new Set(state.result.offers.map((o) => periodOf(o.out.depart_at)))].filter((p) => p !== "any");
+  const periodChips =
+    periods.length > 1
+      ? `<button class="filter-chip ${state.filterPeriod === "all" ? "active" : ""}" data-period="all">Qualquer horário</button>` +
+        periods
+          .map(
+            (p) =>
+              `<button class="filter-chip ${state.filterPeriod === p ? "active" : ""}" data-period="${p}">${
+                PERIOD_LABELS[p] || p
+              }</button>`
+          )
+          .join("")
+      : "";
+
+  wrap.innerHTML = modeChips + carrierChips + periodChips;
 }
 
 function renderOffers() {
   const wrap = $("#offer-list");
   let offers = sortOffers(filteredOffers());
+
+  if (!offers.length && state.filterPeriod !== "all" && state.result?.offers?.length) {
+    state.filterPeriod = "all";
+    renderFilters();
+    offers = sortOffers(filteredOffers());
+    toast("Nenhuma opção no horário escolhido — mostrando todos os horários.");
+  }
 
   if (!offers.length) {
     wrap.innerHTML = `<div class="empty-state"><h2>Nada com esses filtros</h2><p>Remova o filtro para ver as outras opções.</p></div>`;
@@ -657,6 +712,7 @@ function setupSorts() {
     if (!btn) return;
     if (btn.dataset.mode) state.filterMode = btn.dataset.mode;
     if (btn.dataset.carrier) state.filterCarrier = btn.dataset.carrier;
+    if (btn.dataset.period) state.filterPeriod = btn.dataset.period;
     renderFilters();
     renderOffers();
   });

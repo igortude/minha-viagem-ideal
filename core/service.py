@@ -260,20 +260,150 @@ def flex_search(payload: dict, window: int = 3) -> dict:
     }
 
 
+TRIP_DEFAULTS = {
+    "origin": "belo-horizonte-mg",
+    "destination": "joinville-sc",
+    "depart": "",
+    "ret": "",
+    "adults": 2,
+    "children": 1,
+    "infants": 0,
+    "ages": "4",
+    "period": "any",
+}
+
+PERIODS = {"any": "Qualquer horário", "morning": "Manhã", "afternoon": "Tarde", "night": "Noite"}
+
+
+def _store_key(key: str) -> str:
+    """Nome da chave em data/settings.json (a volta usa trip_return)."""
+    return "trip_return" if key == "ret" else f"trip_{key}"
+
+
+def _trip() -> dict:
+    """Viagem do painel: origem, destino, datas, passageiros e horário preferido."""
+    from . import settings as settings_store
+
+    saved = settings_store.load()
+    trip = dict(TRIP_DEFAULTS)
+    for key in ("origin", "destination", "ages", "period"):
+        value = saved.get(_store_key(key))
+        if isinstance(value, str) and value.strip():
+            trip[key] = value.strip()
+    for key in ("adults", "children", "infants"):
+        try:
+            trip[key] = int(saved.get(_store_key(key), trip[key]))
+        except (TypeError, ValueError):
+            pass
+    for key in ("depart", "ret"):
+        try:
+            trip[key] = date.fromisoformat(str(saved.get(_store_key(key), ""))).isoformat()
+        except ValueError:
+            pass
+
+    if not data.city_by_id(trip["origin"]):
+        trip["origin"] = TRIP_DEFAULTS["origin"]
+    if not data.city_by_id(trip["destination"]) or trip["destination"] == trip["origin"]:
+        trip["destination"] = TRIP_DEFAULTS["destination"]
+    if trip["destination"] == trip["origin"]:
+        trip["destination"] = TRIP_DEFAULTS["destination"]
+    if trip["ret"] < trip["depart"]:
+        trip["ret"] = trip["depart"]
+    trip["adults"] = min(max(trip["adults"], 1), 9)
+    trip["children"] = min(max(trip["children"], 0), 9)
+    trip["infants"] = min(max(trip["infants"], 0), 4)
+    if trip["adults"] + trip["children"] + trip["infants"] > 9:
+        trip["children"] = max(0, 9 - trip["adults"] - trip["infants"])
+    if trip["period"] not in PERIODS:
+        trip["period"] = "any"
+
+    ages = [int(part) for part in trip["ages"].replace(";", ",").replace(" ", ",").split(",") if part.strip().isdigit()]
+    ages = [age for age in ages if 0 <= age <= 17][: trip["children"]]
+    trip["ages"] = ",".join(str(age) for age in ages)
+
+    # sem datas salvas: sugere uma viagem daqui a 45 dias, com 15 dias de duração
+    if not trip["depart"] or not trip["ret"]:
+        depart = date.today() + timedelta(days=45)
+        trip["depart"] = depart.isoformat()
+        trip["ret"] = (depart + timedelta(days=15)).isoformat()
+    if date.fromisoformat(trip["depart"]) < date.today():
+        trip["depart"] = date.today().isoformat()
+    return trip
+
+
+def set_trip(payload: dict) -> dict:
+    """Valida e salva a viagem escolhida no painel."""
+    from . import settings as settings_store
+
+    current = _trip()
+    next_trip = dict(current)
+
+    if "depart" in payload or "ret" in payload:
+        depart = _parse_date(payload.get("depart") or current["depart"], "ida")
+        ret = _parse_date(payload.get("ret") or current["ret"], "volta")
+        if ret < depart:
+            raise QueryError("A volta precisa ser depois da ida.")
+        next_trip["depart"], next_trip["ret"] = depart.isoformat(), ret.isoformat()
+
+    if "origin" in payload or "destination" in payload:
+        origin = data.city_by_id(str(payload.get("origin") or current["origin"]))
+        destination = data.city_by_id(str(payload.get("destination") or current["destination"]))
+        if not origin:
+            raise QueryError("Escolha a cidade de origem na lista.")
+        if not destination:
+            raise QueryError("Escolha a cidade de destino na lista.")
+        if origin["id"] == destination["id"]:
+            raise QueryError("Origem e destino precisam ser diferentes.")
+        next_trip["origin"], next_trip["destination"] = origin["id"], destination["id"]
+
+    for key, minimum, maximum in (("adults", 1, 9), ("children", 0, 9), ("infants", 0, 4)):
+        if key in payload:
+            next_trip[key] = _parse_int(payload.get(key), key, minimum, maximum)
+
+    if "ages" in payload:
+        raw = payload.get("ages") or ""
+        if isinstance(raw, (list, tuple)):
+            raw = ",".join(str(part) for part in raw)
+        raw = str(raw)
+        ages = [int(part) for part in raw.replace(";", ",").replace(" ", ",").split(",") if part.strip().isdigit()]
+        ages = [age for age in ages if 0 <= age <= 17]
+        if len(ages) != next_trip["children"]:
+            raise QueryError("Informe a idade de cada criança (ex.: 4, 8).")
+        next_trip["ages"] = ",".join(str(age) for age in ages)
+
+    if "period" in payload:
+        period = str(payload.get("period") or "any")
+        if period not in PERIODS:
+            raise QueryError("Horário inválido.")
+        next_trip["period"] = period
+
+    if next_trip["adults"] + next_trip["children"] + next_trip["infants"] > 9:
+        raise QueryError("Máximo de 9 passageiros por busca.")
+
+    if len([age for age in next_trip["ages"].split(",") if age]) != next_trip["children"]:
+        next_trip["ages"] = ",".join(["10"] * next_trip["children"])
+
+    settings_store.save({_store_key(key): value for key, value in next_trip.items()})
+    return next_trip
+
+
 def meta() -> dict:
     amadeus = providers.build_amadeus()
     today = date.today()
-    trip_depart = date(2027, 1, 10)
-    trip_return = date(2027, 1, 25)
-    upcoming = today <= trip_depart
+    trip = _trip()
     return {
         "today": today.isoformat(),
+        "trip": trip,
+        "periods": PERIODS,
         "defaults": {
-            "origin": "belo-horizonte-mg",
-            "destination": "joinville-sc",
-            "depart": (trip_depart if upcoming else today + timedelta(days=30)).isoformat(),
-            "ret": (trip_return if upcoming else today + timedelta(days=37)).isoformat(),
-            "children": 1,
+            "origin": trip["origin"],
+            "destination": trip["destination"],
+            "depart": trip["depart"],
+            "ret": trip["ret"],
+            "adults": trip["adults"],
+            "children": trip["children"],
+            "infants": trip["infants"],
+            "period": trip["period"],
         },
         "cities": [
             {

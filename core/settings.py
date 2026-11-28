@@ -12,6 +12,15 @@ ROOT = Path(__file__).resolve().parent.parent
 SETTINGS_PATH = ROOT / "data" / "settings.json"
 
 DEFAULTS = {
+    "trip_origin": "",  # viagem do painel
+    "trip_destination": "",
+    "trip_depart": "",  # AAAA-MM-DD
+    "trip_return": "",
+    "trip_adults": "",
+    "trip_children": "",
+    "trip_infants": "",
+    "trip_ages": "",
+    "trip_period": "",
     "llm_provider": "auto",  # auto | openai | ollama | none
     "openai_api_key": "",
     "openai_model": "gpt-4o-mini",
