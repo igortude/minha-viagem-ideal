@@ -471,6 +471,7 @@ function currentPayload() {
     infants: state.pax.infants,
     modes,
     cabin: $("#cabin").value,
+    refresh: true,
   };
 }
 

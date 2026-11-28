@@ -362,7 +362,7 @@ def compare(ctx: providers.SearchContext, query: dict) -> dict:
                     "name": "ClickBus",
                     "mode": "bus",
                     "live": True,
-                    "count": len(trips_out) + len(trips_ret),
+                    "count": sum(1 for row in rows if row["provider"] == "ClickBus"),
                     "ms": bus_ms,
                     "detail": "preços e horários reais das viações",
                 }
@@ -388,7 +388,7 @@ def compare(ctx: providers.SearchContext, query: dict) -> dict:
                     "name": "Google Voos",
                     "mode": "air",
                     "live": True,
-                    "count": len(air_items),
+                    "count": sum(1 for row in rows if row["provider"] == "Google Voos"),
                     "ms": air_ms,
                     "detail": "tarifas reais publicadas pelas companhias",
                 }
@@ -416,7 +416,7 @@ def compare(ctx: providers.SearchContext, query: dict) -> dict:
                         "name": "Amadeus",
                         "mode": "air",
                         "live": True,
-                        "count": len(output.offers),
+                        "count": sum(1 for row in rows if row["provider"] == "Amadeus"),
                         "ms": 0,
                         "detail": "tarifas reais",
                     }
