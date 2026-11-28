@@ -18,8 +18,8 @@ from datetime import date, datetime
 
 from . import airfares, clickbus, data, pricing, providers
 
-MAX_BUS_PER_DIRECTION = 6
-MAX_AIR = 8
+MAX_BUS_PER_DIRECTION = 4
+MAX_AIR = 5
 
 
 def _leg(mode: str, carrier: str, origin: dict, destination: dict, item: dict) -> dict:
@@ -92,6 +92,70 @@ def _row(
     return row
 
 
+def _pick_air(items: list[dict], limit: int) -> list[dict]:
+    """Até `limit` voos, começando pelas companhias mais baratas."""
+    cheapest: dict[tuple, dict] = {}
+    for item in items:
+        key = (item["company"], item["depart_at"])
+        current = cheapest.get(key)
+        if current is None or item["price"] < current["price"]:
+            cheapest[key] = item
+
+    ordered = sorted(cheapest.values(), key=lambda item: item["price"])
+    picked: list[dict] = []
+    companies: set[str] = set()
+    for item in ordered:
+        if len(picked) >= limit:
+            break
+        if item["company"] in companies:
+            continue
+        companies.add(item["company"])
+        picked.append(item)
+    counts: dict[str, int] = {}
+    for item in picked:
+        counts[item["company"]] = counts.get(item["company"], 0) + 1
+    for item in ordered:
+        if len(picked) >= limit:
+            break
+        if item in picked or counts.get(item["company"], 0) >= 2:
+            continue
+        counts[item["company"]] = counts.get(item["company"], 0) + 1
+        picked.append(item)
+    return picked[:limit]
+
+
+def _pick_trips(trips: list[dict], limit: int) -> list[dict]:
+    """Escolhe até `limit` viagens variando as viações.
+
+    A ClickBus devolve dezenas de variações da mesma viagem (classes de
+    poltrona). Ficamos com a mais barata de cada partida e garantimos espaço
+    para viações diferentes antes de completar com as mais baratas.
+    """
+    cheapest: dict[tuple, dict] = {}
+    for trip in trips:
+        key = (trip["company"], trip["depart_at"])
+        current = cheapest.get(key)
+        if current is None or trip["price"] < current["price"]:
+            cheapest[key] = trip
+
+    ordered = sorted(cheapest.values(), key=lambda item: item["price"])
+    picked: list[dict] = []
+    carriers: set[str] = set()
+    for trip in ordered:
+        if len(picked) >= limit:
+            break
+        if trip["company"] in carriers:
+            continue
+        carriers.add(trip["company"])
+        picked.append(trip)
+    for trip in ordered:
+        if len(picked) >= limit:
+            break
+        if trip not in picked:
+            picked.append(trip)
+    return picked[:limit]
+
+
 def _bus_rows(
     ctx: providers.SearchContext,
     query: dict,
@@ -111,14 +175,7 @@ def _bus_rows(
             ctx.depart.isoformat(),
             ctx.ret.isoformat() if ctx.ret else None,
         )
-        seen: set[tuple] = set()
-        for trip in trips:
-            signature = (trip["company"], trip["depart_at"], trip["arrive_at"], trip["price"])
-            if signature in seen:
-                continue
-            seen.add(signature)
-            if len(seen) > MAX_BUS_PER_DIRECTION:
-                break
+        for trip in _pick_trips(trips, MAX_BUS_PER_DIRECTION):
             carrier = trip["company"]
             out_leg = _leg("bus", carrier, origin, destination, trip)
             rows.append(
@@ -158,7 +215,7 @@ def _air_rows(
         children=ctx.children,
         infants=ctx.infants,
     )
-    for item in air_items[:MAX_AIR]:
+    for item in _pick_air(air_items, MAX_AIR):
         out_leg = _leg("air", item.get("company") or "Voo", ctx.origin, ctx.destination, item)
         rows.append(
             _row(

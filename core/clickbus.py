@@ -35,6 +35,9 @@ DEFAULT_HEADERS = ["fp-cb", "user-agent"]
 _SECRET_TTL = 1800
 _secret_cache: dict = {"value": None, "headers": DEFAULT_HEADERS, "at": 0.0}
 
+_PLACE_TTL = 86400
+_place_cache: dict[str, tuple[float, str]] = {}
+
 
 class ClickBusError(RuntimeError):
     pass
@@ -142,34 +145,102 @@ class ClickBus:
         except Exception as exc:
             raise ClickBusError(f"Falha ao consultar a ClickBus: {exc}")
 
+    def place_slug(self, city: dict) -> str:
+        """Descobre o slug de praça que a ClickBus usa nas buscas.
+
+        Cidades grandes têm várias rodoviárias; o slug com `-todos` representa a
+        cidade inteira. Sem ele a busca devolve 404 para praças como São Paulo.
+        """
+        key = city.get("id") or city.get("name") or ""
+        cached = _place_cache.get(key)
+        if cached and time.time() - cached[0] < _PLACE_TTL:
+            return cached[1]
+
+        slug = key
+        query = _no_accent(city.get("name") or "")
+        if query:
+            path = "/web/api/v4/places?" + urllib.parse.urlencode(
+                {
+                    "clientId": 2,
+                    "limit": 8,
+                    "name": query,
+                    "fields": "id,name,slug,useGroupByCity,city,isNotPlace,distanceKm",
+                }
+            )
+            try:
+                places = self._get(path)
+            except Exception:
+                places = []
+            best = _pick_place(places, query)
+            if best:
+                slug = best
+
+        _place_cache[key] = (time.time(), slug)
+        return slug
+
     def search(self, origin: dict, destination: dict, day: date) -> list[dict]:
         """Viagens de um sentido, já normalizadas."""
-        path = "/web/api/v6/trips?" + urllib.parse.urlencode(
-            {
-                "from": origin["id"],
-                "to": destination["id"],
-                "departureDate": day.isoformat(),
-                "clientId": 2,
-            }
-        )
-        payload = self._get(path)
-        trips = payload.get("trips") or []
-        if not trips:
-            # algumas cidades só funcionam com o slug da rodoviária principal
-            alt_from = _slug(origin["name"])
-            alt_to = _slug(destination["name"])
-            if (alt_from, alt_to) != (origin["id"], destination["id"]):
-                path = "/web/api/v6/trips?" + urllib.parse.urlencode(
-                    {
-                        "from": alt_from,
-                        "to": alt_to,
-                        "departureDate": day.isoformat(),
-                        "clientId": 2,
-                    }
-                )
-                trips = (self._get(path).get("trips")) or []
+        candidates = [
+            (self.place_slug(origin), self.place_slug(destination)),
+            (origin["id"], destination["id"]),
+            (_slug(origin["name"]), _slug(destination["name"])),
+        ]
+        seen: set[tuple[str, str]] = set()
+        trips: list[dict] = []
+        last_error: Exception | None = None
+        for from_slug, to_slug in candidates:
+            if (from_slug, to_slug) in seen:
+                continue
+            seen.add((from_slug, to_slug))
+            path = "/web/api/v6/trips?" + urllib.parse.urlencode(
+                {
+                    "from": from_slug,
+                    "to": to_slug,
+                    "departureDate": day.isoformat(),
+                    "clientId": 2,
+                }
+            )
+            try:
+                trips = self._get(path).get("trips") or []
+            except Exception as exc:
+                last_error = exc
+                trips = []
+            if trips:
+                break
+        if not trips and last_error is not None:
+            raise last_error
         self.last_error = None
         return [trip for trip in (_normalize(item, origin, destination) for item in trips) if trip]
+
+
+def _no_accent(name: str) -> str:
+    return (
+        name.lower()
+        .replace("á", "a").replace("à", "a").replace("ã", "a").replace("â", "a")
+        .replace("é", "e").replace("ê", "e").replace("í", "i")
+        .replace("ó", "o").replace("ô", "o").replace("õ", "o")
+        .replace("ú", "u").replace("ç", "c")
+    )
+
+
+def _pick_place(places: list[dict], query: str) -> str | None:
+    """Escolhe o slug da cidade inteira; cai na primeira praça conhecida."""
+    if not isinstance(places, list) or not places:
+        return None
+    wanted = _no_accent(query).strip()
+
+    def score(place: dict) -> tuple:
+        city_name = _no_accent(((place.get("city") or {}).get("name") or "")).strip()
+        name = _no_accent(place.get("name") or "")
+        return (
+            0 if city_name == wanted else 1,
+            0 if place.get("useGroupByCity") else 1,
+            0 if name.startswith(wanted) else 1,
+            0 if not (place.get("isNotPlace")) else 1,
+        )
+
+    best = sorted(places, key=score)[0]
+    return best.get("slug")
 
 
 def _slug(name: str) -> str:

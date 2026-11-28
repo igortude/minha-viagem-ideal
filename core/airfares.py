@@ -33,6 +33,7 @@ _ITEM_RE = re.compile(r'<li class="pIav2d".*?(?=<li class="pIav2d"|</ul>)', re.S
 _LABEL_RE = re.compile(r'role="link" aria-label="([^"]+)"')
 _PRICE_RE = re.compile(r"(?:Preço total a partir de|A partir de)\s*([\d.]+)\s*Reais")
 _AIRLINE_RE = re.compile(r"Voo (?:da|do|de)\s+(.+?)\s+(?:com|sem)\s+(\d+)?\s*parada")
+_AIRLINE_DIRECT_RE = re.compile(r"Voo direto (?:da|do|de)\s+(.+?)\.")
 _DEP_RE = re.compile(r"Sai do aeroporto .+? às (\d{2}:\d{2}) do dia [\w-]+, (\w+) (\d{1,2})")
 _ARR_RE = re.compile(r"chega no aeroporto .+? às (\d{2}:\d{2}) do dia [\w-]+, (\w+) (\d{1,2})")
 _DUR_RE = re.compile(r"Duração total:\s*(?:(\d+)\s*h)?\s*(?:(\d+)\s*min)?")
@@ -54,8 +55,22 @@ def _query(origin: str, destination: str, day: str, ret: str | None) -> str:
     return text
 
 
-def _fetch(origin: str, destination: str, day: str, ret: str | None) -> str:
-    query = urllib.parse.quote(_query(origin, destination, day, ret))
+def _query_variants(origin: str, destination: str, day: str, ret: str | None) -> list[str]:
+    """Frases alternativas: o Google muda o resultado conforme a redação."""
+    base = _query(origin, destination, day, ret)
+    variants = [base]
+    if ret:
+        variants.append(f"Flights from {origin} to {destination} on {day} returning {ret}")
+        variants.append(f"Flights {origin} to {destination} {day} to {ret}")
+    else:
+        variants.append(f"Flights from {origin} to {destination} on {day} one-way")
+        variants.append(f"Flights {origin} to {destination} {day}")
+    return variants
+
+
+def _fetch(origin: str, destination: str, day: str, ret: str | None, variant: int = 0) -> str:
+    queries = _query_variants(origin, destination, day, ret)
+    query = urllib.parse.quote(queries[variant % len(queries)])
     url = f"{BASE}?hl=pt-BR&curr=BRL&q={query}"
     req = urllib.request.Request(url)
     req.add_header("User-Agent", USER_AGENT)
@@ -79,12 +94,17 @@ def _iso(day: str, month_name: str, day_number: str, clock: str) -> str:
 def _parse_item(label: str, origin: str, destination: str, day: str) -> dict | None:
     price_match = _PRICE_RE.search(label)
     airline_match = _AIRLINE_RE.search(label)
-    if not price_match or not airline_match:
+    direct_match = _AIRLINE_DIRECT_RE.search(label)
+    if not price_match or not (airline_match or direct_match):
         return None
 
     price = float(price_match.group(1).replace(".", ""))
-    airline = airline_match.group(1).strip().rstrip(".")
-    stops = int(airline_match.group(2) or 0)
+    if airline_match:
+        airline = airline_match.group(1).strip().rstrip(".")
+        stops = int(airline_match.group(2) or 0)
+    else:
+        airline = direct_match.group(1).strip().rstrip(".")
+        stops = 0
 
     dep_match = _DEP_RE.search(label)
     arr_match = _ARR_RE.search(label)
@@ -132,13 +152,14 @@ def search_leg(origin: str, destination: str, day: str, ret: str | None = None) 
     items: list[dict] = []
     last_error: Exception | None = None
     # o Google alterna entre entregar os resultados no HTML e devolver só o
-    # esqueleto da página; duas tentativas extras resolvem quase sempre.
-    for attempt in range(3):
+    # esqueleto da página; alternar a frase e esperar um pouco resolve quase
+    # sempre (a primeira tentativa já custa ~1,5 s).
+    for attempt in range(4):
         try:
-            html = _fetch(origin, destination, day, ret)
+            html = _fetch(origin, destination, day, ret, variant=attempt)
         except Exception as exc:
             last_error = exc
-            time.sleep(1.0 + attempt)
+            time.sleep(0.6 + attempt * 1.2)
             continue
 
         seen: set[tuple] = set()
@@ -157,7 +178,7 @@ def search_leg(origin: str, destination: str, day: str, ret: str | None = None) 
             items.append(parsed)
         if items:
             break
-        time.sleep(1.0 + attempt)
+        time.sleep(0.6 + attempt * 1.2)
 
     if not items:
         reason = f" ({last_error})" if last_error else ""
